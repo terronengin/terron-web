@@ -309,7 +309,7 @@ function DashboardPageInner() {
     }
     const { data: ins, error: insErr } = await supabase
       .from("wallets")
-      .insert({ user_id: user.id, balance: 1000000 })
+      .insert({ user_id: user.id, balance: 0 })
       .select("balance")
       .single();
     if (insErr) {
@@ -413,7 +413,7 @@ function DashboardPageInner() {
       if (balance == null) {
         const { data: ins, error: insErr } = await supabase
           .from("wallets")
-          .insert({ user_id: user.id, balance: 1000000 })
+          .insert({ user_id: user.id, balance: 0 })
           .select("balance")
           .single();
         if (insErr) {

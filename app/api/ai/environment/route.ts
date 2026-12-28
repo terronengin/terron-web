@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
+import { requireUser } from "@/lib/server/requireUser";
 
 export async function POST(req: Request) {
+  // Girişsiz çağrılar OpenAI faturasını şişirebiliyordu: önce oturumu doğrula.
+  const auth = await requireUser(req);
+  if (auth.response) return auth.response;
+
   try {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) {

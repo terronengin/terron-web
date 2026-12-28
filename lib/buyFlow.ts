@@ -78,7 +78,7 @@ export async function executePropertyBuy({
   if (balance == null) {
     const { data: ins, error: insErr } = await supabase
       .from("wallets")
-      .insert({ user_id: user.id, balance: 1000000 })
+      .insert({ user_id: user.id, balance: 0 })
       .select("balance")
       .single();
     if (insErr) return { ok: false, error: "Cüzdan oluşturulamadı: " + insErr.message };
