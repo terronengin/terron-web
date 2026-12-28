@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { I18nProvider } from "@/lib/i18n/I18nProvider";
 import { ThemeProvider } from "@/lib/ui/theme";
+import { THEME_BOOT_SCRIPT } from "@/lib/ui/themeBoot";
 import { MapHostProvider } from "@/app/components/map/MapHostContext";
 import "./globals.css";
 
@@ -52,6 +53,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="tr" data-tema="gece" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >

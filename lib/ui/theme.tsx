@@ -25,23 +25,18 @@ function isTema(v: unknown): v is TemaKey {
  */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [tema, setTemaState] = useState<TemaKey>("gece");
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    let initial: TemaKey = "gece";
-    try {
-      const fromUrl = new URLSearchParams(window.location.search).get("tema");
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (isTema(fromUrl)) initial = fromUrl;
-      else if (isTema(saved)) initial = saved;
-    } catch {
-      /* yok say */
-    }
-    setTemaState(initial);
+    // THEME_BOOT_SCRIPT temayı sayfa çizilmeden önce <html>'e yazdı; buradan okuyoruz.
+    const v = document.documentElement.dataset.tema;
+    setTemaState(isTema(v) ? v : "gece");
+    setReady(true);
   }, []);
 
   useEffect(() => {
-    document.documentElement.dataset.tema = tema;
-  }, [tema]);
+    if (ready) document.documentElement.dataset.tema = tema;
+  }, [tema, ready]);
 
   const setTema = useCallback((t: TemaKey) => {
     setTemaState(t);

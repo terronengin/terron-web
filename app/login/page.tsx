@@ -1,28 +1,39 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { supabase } from "../../lib/supabaseClient";
-import { DEFAULT_DISPLAY_USER_COUNT } from "@/lib/site/displayUserCount";
 
-const TerronHeroGlobe = dynamic(() => import("../components/login/TerronHeroGlobe"), {
-  ssr: false,
-});
+const TerronHeroGlobe = dynamic(() => import("../components/login/TerronHeroGlobe"), { ssr: false });
+
+/** Küre koyu temalara göre tasarlandı; açık temada çok silik kalır. */
+function useDarkTheme() {
+  const [dark, setDark] = useState(true);
+  useEffect(() => {
+    const read = () => setDark(document.documentElement.dataset.tema !== "fildisi");
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema"] });
+    return () => mo.disconnect();
+  }, []);
+  return dark;
+}
 
 type ViewMode = "login" | "register" | "forgot";
- 
-type MarketResponse = {
-  usdtry?: string | number | null;
-  eurtry?: string | number | null; 
-  gbptry?: string | number | null;
-  USDTRY?: string | number | null;
-  EURTRY?: string | number | null;
-  GBPTRY?: string | number | null;
-  BTC?: number | null;
-  ETH?: number | null;
-  error?: string;
-};
+
+/** Supabase'in İngilizce hata mesajlarını kullanıcının anlayacağı Türkçeye çevirir. */
+function trError(message: string): string {
+  const m = message.toLowerCase();
+  if (m.includes("invalid login credentials")) return "E-posta veya şifre hatalı.";
+  if (m.includes("email not confirmed")) return "E-posta adresiniz henüz doğrulanmamış. Gelen kutunuzu kontrol edin.";
+  if (m.includes("user already registered")) return "Bu e-posta ile zaten bir hesap var. Giriş yapmayı deneyin.";
+  if (m.includes("password should be at least")) return "Şifre en az 6 karakter olmalı.";
+  if (m.includes("rate limit") || m.includes("too many")) return "Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar deneyin.";
+  if (m.includes("invalid email") || m.includes("unable to validate email")) return "Geçerli bir e-posta adresi girin.";
+  if (m.includes("network") || m.includes("fetch")) return "Bağlantı kurulamadı. İnternetinizi kontrol edin.";
+  return message;
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -32,10 +43,10 @@ export default function LoginPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const [showPw, setShowPw] = useState(false);
 
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
-
   const [resetEmail, setResetEmail] = useState("");
 
   const [fullName, setFullName] = useState("");
@@ -45,1056 +56,545 @@ export default function LoginPage() {
   const [registerPasswordConfirm, setRegisterPasswordConfirm] = useState("");
   const [city, setCity] = useState("");
   const [district, setDistrict] = useState("");
-
-  const [marketData, setMarketData] = useState<MarketResponse | null>(null);
-  const [displayUserCount, setDisplayUserCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        const res = await fetch("/api/public/display-user-count", { cache: "no-store" });
-        const j = (await res.json()) as { ok?: boolean; value?: unknown };
-        if (!mounted) return;
-        if (j?.ok && typeof j.value === "number" && Number.isFinite(j.value)) {
-          setDisplayUserCount(Math.max(0, Math.floor(j.value)));
-        } else {
-          setDisplayUserCount(DEFAULT_DISPLAY_USER_COUNT);
-        }
-      } catch {
-        if (mounted) setDisplayUserCount(DEFAULT_DISPLAY_USER_COUNT);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const [riskOk, setRiskOk] = useState(false);
+  const darkTheme = useDarkTheme();
 
   useEffect(() => {
-    const remembered =
-      typeof window !== "undefined" ? localStorage.getItem("terron_remember_me") : null;
-    const savedEmail =
-      typeof window !== "undefined" ? localStorage.getItem("terron_saved_email") : null;
-
+    const remembered = localStorage.getItem("terron_remember_me");
+    const savedEmail = localStorage.getItem("terron_saved_email");
     if (remembered !== null) setRememberMe(remembered === "true");
     if (savedEmail) setLoginEmail(savedEmail);
-
-    async function checkSession() {
-      const { data } = await supabase.auth.getSession();
+    supabase.auth.getSession().then(({ data }) => {
       if (data.session) router.push("/dashboard");
-    }
-
-    checkSession();
+    });
   }, [router]);
-
-  useEffect(() => {
-    let mounted = true;
-
-    async function loadMarket() {
-      try {
-        const res = await fetch("/api/market", { cache: "no-store" });
-        const data: MarketResponse = await res.json();
-        if (!mounted) return;
-        if (!data?.error) setMarketData(data);
-      } catch {
-        // ignore
-      }
-    }
-
-    loadMarket();
-    const timer = setInterval(loadMarket, 30000);
-
-    return () => {
-      mounted = false;
-      clearInterval(timer);
-    };
-  }, []);
 
   function showMessage(text: string, error = false) {
     setMsg(text);
     setIsError(error);
   }
 
-  async function signIn() {
+  function switchMode(m: ViewMode) {
+    setMode(m);
+    setMsg(null);
+  }
+
+  async function signIn(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (!loginEmail.trim() || !loginPassword) {
+      showMessage("E-posta ve şifrenizi girin.", true);
+      return;
+    }
     try {
       setLoading(true);
       setMsg(null);
-
-      const { error } = await supabase.auth.signInWithPassword({
-        email: loginEmail.trim(),
-        password: loginPassword,
-      });
-
+      const { error } = await supabase.auth.signInWithPassword({ email: loginEmail.trim(), password: loginPassword });
       if (error) {
-        showMessage(error.message, true);
+        showMessage(trError(error.message), true);
         return;
       }
-
-      if (typeof window !== "undefined") {
-        localStorage.setItem("terron_remember_me", String(rememberMe));
-        if (rememberMe) {
-          localStorage.setItem("terron_saved_email", loginEmail.trim());
-        } else {
-          localStorage.removeItem("terron_saved_email");
-        }
-      }
-
+      localStorage.setItem("terron_remember_me", String(rememberMe));
+      if (rememberMe) localStorage.setItem("terron_saved_email", loginEmail.trim());
+      else localStorage.removeItem("terron_saved_email");
       router.push("/dashboard");
     } finally {
       setLoading(false);
     }
   }
 
-  async function signUp() {
+  async function signUp(e?: React.FormEvent) {
+    e?.preventDefault();
     try {
       setLoading(true);
       setMsg(null);
-
       if (!fullName || !username || !registerEmail || !registerPassword || !registerPasswordConfirm) {
         showMessage("Lütfen zorunlu alanları doldurun.", true);
         return;
       }
-
       if (registerPassword.length < 6) {
         showMessage("Şifre en az 6 karakter olmalı.", true);
         return;
       }
-
       if (registerPassword !== registerPasswordConfirm) {
         showMessage("Şifreler uyuşmuyor.", true);
         return;
       }
-
+      if (!riskOk) {
+        showMessage("Devam etmek için risk bilgilendirmesini onaylayın.", true);
+        return;
+      }
       const { data, error } = await supabase.auth.signUp({
         email: registerEmail.trim(),
         password: registerPassword,
-        options: {
-          data: {
-            full_name: fullName,
-            username,
-            city,
-            district,
-          },
-        },
+        options: { data: { full_name: fullName, username, city, district } },
       });
-
       if (error) {
-        showMessage(error.message, true);
+        showMessage(trError(error.message), true);
         return;
       }
-
       const userId = data.user?.id;
-
       if (userId) {
-        await supabase.from("profiles").upsert({
-          id: userId,
-          full_name: fullName,
-          username,
-          email: registerEmail.trim(),
-          city,
-          district,
-        });
+        await supabase.from("profiles").upsert({ id: userId, full_name: fullName, username, email: registerEmail.trim(), city, district });
       }
-
-      showMessage("Üyelik oluşturuldu. Giriş yapabilirsiniz.");
+      showMessage("Hesabınız oluşturuldu. Şimdi giriş yapabilirsiniz.");
       setMode("login");
       setLoginEmail(registerEmail.trim());
-      setLoginPassword(registerPassword);
+      setLoginPassword("");
     } finally {
       setLoading(false);
     }
   }
 
-  async function resetPassword() {
+  async function resetPassword(e?: React.FormEvent) {
+    e?.preventDefault();
     try {
       setLoading(true);
       setMsg(null);
-
       if (!resetEmail.trim()) {
         showMessage("Lütfen e-posta adresinizi girin.", true);
         return;
       }
-
       const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), {
-        redirectTo: typeof window !== "undefined" ? `${window.location.origin}/login` : undefined,
+        redirectTo: `${window.location.origin}/login`,
       });
-
       if (error) {
-        showMessage(error.message, true);
+        showMessage(trError(error.message), true);
         return;
       }
-
       showMessage("Şifre sıfırlama bağlantısı e-posta adresinize gönderildi.");
     } finally {
       setLoading(false);
     }
   }
 
-  const cityTickerItems = useMemo(
-    () => [
-      { label: "İSTANBUL", value: "+12.4%", positive: true },
-      { label: "ANKARA", value: "+8.1%", positive: true },
-      { label: "İZMİR", value: "+9.7%", positive: true },
-      { label: "ANTALYA", value: "+14.2%", positive: true },
-      { label: "BURSA", value: "+7.8%", positive: true },
-      { label: "LONDON", value: "+6.9%", positive: true },
-      { label: "DUBAI", value: "+11.8%", positive: true },
-      { label: "SINGAPORE", value: "+5.7%", positive: true },
-      { label: "TOKYO", value: "+4.6%", positive: true },
-      { label: "NEW YORK", value: "+7.2%", positive: true },
-    ],
-    []
-  );
-
-  const financeTickerItems = useMemo(() => {
-    const fallback = [
-      { label: "USD/TRY", value: "…", positive: true },
-      { label: "EUR/TRY", value: "…", positive: true },
-      { label: "GBP/TRY", value: "…", positive: true },
-      { label: "BTC/USD", value: "…", positive: true },
-      { label: "ETH/USD", value: "…", positive: true },
-      { label: "LIVE", value: "MARKET", positive: true },
-    ];
-
-    if (!marketData) return fallback;
-
-    const usdValue = marketData.usdtry ?? marketData.USDTRY;
-    const eurValue = marketData.eurtry ?? marketData.EURTRY;
-    const gbpValue = marketData.gbptry ?? marketData.GBPTRY;
-
-    return [
-      { label: "USD/TRY", value: formatTryPair(usdValue), positive: true },
-      { label: "EUR/TRY", value: formatTryPair(eurValue), positive: true },
-      { label: "GBP/TRY", value: formatTryPair(gbpValue), positive: true },
-      { label: "BTC/USD", value: formatUsd(marketData.BTC), positive: true },
-      { label: "ETH/USD", value: formatUsd(marketData.ETH), positive: true },
-      { label: "LIVE", value: "REAL DATA", positive: true },
-    ];
-  }, [marketData]);
-
-  const isRegister = mode === "register";
+  const steps = [
+    { t: "Arsa sahibi ilan verir", d: "Arsa tapu ve imar bilgileriyle yüklenir, yayından önce incelenir." },
+    { t: "Siz m² alırsınız", d: "1 m²’den başlayarak istediğiniz kadar alırsınız. Ücret, ödemeden önce görünür." },
+    { t: "Değer artarsa kazanırsınız", d: "Talep ve bölge geliştikçe m² fiyatı değişir. İstediğiniz zaman satabilirsiniz." },
+  ];
 
   return (
-    <div
+    <main
       style={{
-        minHeight: "100vh",
+        minHeight: "100dvh",
+        background: "var(--t-bg)",
+        color: "var(--t-text)",
         position: "relative",
         overflow: "hidden",
-        background: `
-          radial-gradient(circle at 50% 6%, rgba(116,146,255,0.12) 0%, rgba(116,146,255,0.05) 14%, transparent 28%),
-          radial-gradient(circle at 18% 12%, rgba(255,223,163,0.08) 0%, transparent 18%),
-          radial-gradient(circle at 80% 18%, rgba(100,132,240,0.10) 0%, transparent 20%),
-          radial-gradient(circle at 50% 54%, rgba(255,236,188,0.04) 0%, transparent 24%),
-          linear-gradient(180deg, #030914 0%, #020610 36%, #01040a 100%)
-        `,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "10px",
       }}
     >
-      <style jsx global>{`
-        * {
-          box-sizing: border-box;
-        }
-
-        html,
-        body {
-          margin: 0;
-          padding: 0;
-          background: #01040a;
-        }
-
-        input::placeholder {
-          color: rgba(226, 232, 240, 0.4);
-        }
-
-        input:-webkit-autofill,
-        input:-webkit-autofill:hover,
-        input:-webkit-autofill:focus,
-        textarea:-webkit-autofill,
-        select:-webkit-autofill {
-          -webkit-text-fill-color: #ffffff;
-          -webkit-box-shadow: 0 0 0px 1000px rgba(7, 12, 22, 0.74) inset;
-          transition: background-color 9999s ease-in-out 0s;
-        }
-
-        @keyframes terronTicker {
-          0% {
-            transform: translate3d(0, 0, 0);
-          }
-          100% {
-            transform: translate3d(-50%, 0, 0);
-          }
-        }
-
-        @keyframes terronTickerReverse {
-          0% {
-            transform: translate3d(-50%, 0, 0);
-          }
-          100% {
-            transform: translate3d(0, 0, 0);
-          }
-        }
-
-        .terron-ticker-shell {
-          overflow: hidden;
-          width: 100%;
-        }
-
-        .terron-ticker-track {
-          display: flex;
-          width: max-content;
-          min-width: max-content;
-          animation: terronTicker 30s linear infinite;
-          will-change: transform;
-        }
-
-        .terron-ticker-track-reverse {
-          display: flex;
-          width: max-content;
-          min-width: max-content;
-          animation: terronTickerReverse 34s linear infinite;
-          will-change: transform;
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .terron-ticker-track,
-          .terron-ticker-track-reverse {
-            animation: none !important;
-          }
-        }
-
-        @media (max-width: 980px) {
-          .terron-main-grid {
-            grid-template-columns: 1fr !important;
-            gap: 12px !important;
-          }
-
-          .terron-globe-col {
-            min-height: 260px !important;
-          }
-        }
-
-        @media (max-width: 640px) {
-          .terron-shell {
-            border-radius: 22px !important;
-            padding: 10px !important;
-          }
-
-          .terron-globe-col {
-            min-height: 260px !important;
-          }
-
-          .terron-glass-input {
-            min-height: 48px !important;
-            padding: 0 12px !important;
-          }
-
-          .terron-glass-input input {
-            font-size: 14px !important;
-          }
-
-          .terron-main-action {
-            min-height: 44px !important;
-            font-size: 14px !important;
-          }
-        }
-      `}</style>
-
+      {/* Arka plan: dünya */}
+      {darkTheme && (
+        <div aria-hidden style={{ position: "absolute", top: 0, bottom: 0, right: "-12%", width: "70%", opacity: 0.6, pointerEvents: "none" }}>
+          <TerronHeroGlobe bare />
+        </div>
+      )}
       <div
+        aria-hidden
         style={{
           position: "absolute",
           inset: 0,
           pointerEvents: "none",
-          background: `
-            radial-gradient(circle at 16% 18%, rgba(255,220,145,0.07), transparent 16%),
-            radial-gradient(circle at 84% 12%, rgba(124,150,255,0.08), transparent 18%),
-            radial-gradient(circle at 70% 72%, rgba(255,223,163,0.05), transparent 20%)
-          `,
+          background:
+            "linear-gradient(90deg, var(--t-bg) 0%, color-mix(in srgb, var(--t-bg) 82%, transparent) 45%, color-mix(in srgb, var(--t-bg) 55%, transparent) 100%)",
         }}
       />
 
       <div
-        className="terron-shell"
         style={{
           position: "relative",
-          width: "100%",
-          maxWidth: isRegister ? 1040 : 1220,
-          borderRadius: 26,
-          padding: 12,
-          overflow: "hidden",
-          border: "1px solid rgba(255,255,255,0.06)",
-          background: "rgba(5, 10, 20, 0.30)",
-          boxShadow:
-            "0 30px 80px rgba(0,0,0,0.50), inset 0 1px 0 rgba(255,255,255,0.04)",
-          backdropFilter: "blur(14px)",
+          maxWidth: 1160,
+          margin: "0 auto",
+          padding: "28px 22px 40px",
+          minHeight: "100dvh",
+          display: "flex",
+          flexDirection: "column",
         }}
       >
-        <div
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 18,
-            right: 18,
-            height: 1,
-            background:
-              "linear-gradient(90deg, transparent 0%, rgba(247,210,122,0.0) 10%, rgba(247,210,122,0.6) 50%, rgba(247,210,122,0.0) 90%, transparent 100%)",
-          }}
-        />
-
-        <TickerBar
-          items={financeTickerItems}
-          title="GLOBAL MARKET FEED"
-          reverse={false}
-          accent="#f2c96c"
-        />
-
-        <div style={{ height: 6 }} />
-
-        <TickerBar
-          items={cityTickerItems}
-          title="CITY PERFORMANCE BELT"
-          reverse
-          accent="#c8d8f2"
-        />
+        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.3 }}>
+            Terron<span style={{ color: "var(--t-accent)" }}>.</span>
+          </div>
+          <div style={{ fontSize: 12.5, color: "var(--t-text-3)" }}>Arsada paylı yatırım</div>
+        </header>
 
         <div
-          className="terron-main-grid"
           style={{
+            flex: 1,
             display: "grid",
-            gridTemplateColumns: isRegister ? "1fr" : "0.95fr 1.05fr",
-            gap: 14,
-            alignItems: "stretch",
-            marginTop: 12,
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 400px), 1fr))",
+            gap: "40px 64px",
+            alignItems: "center",
+            padding: "40px 0 10px",
           }}
         >
-          <div className="terron-form-col" style={{ position: "relative", zIndex: 2 }}>
+          {/* Sol: anlatım */}
+          <section style={{ maxWidth: 540 }}>
             <div
               style={{
-                display: "flex",
+                display: "inline-flex",
                 alignItems: "center",
-                justifyContent: "space-between",
-                gap: 10,
-                flexWrap: "wrap",
-                marginBottom: 16,
+                gap: 8,
+                padding: "6px 12px",
+                borderRadius: 999,
+                border: "1px solid var(--t-line-2)",
+                background: "var(--t-surface)",
+                fontSize: 12.5,
+                color: "var(--t-text-2)",
               }}
             >
-              <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                <span
-                  className="terron-title"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    padding: "6px 12px",
-                    borderRadius: 10,
-                    border: "1px solid rgba(255,255,255,0.10)",
-                    background:
-                      "linear-gradient(180deg, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0.02) 100%)",
-                    color: "#f7f3e8",
-                    fontSize: 18,
-                    lineHeight: 1,
-                    fontWeight: 900,
-                    letterSpacing: 0.8,
-                  }}
-                >
-                  TERRON
-                </span>
-                <span
-                  className="terron-civil"
-                  style={{
-                    color: "rgba(246, 229, 190, 0.68)",
-                    fontSize: 9,
-                    fontWeight: 800,
-                    letterSpacing: 2.4,
-                  }}
-                >
-                  CIVIL · DIGITAL LAND INVESTMENT
-                </span>
-              </div>
-
-              <div
-                className="terron-user-badge"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "baseline",
-                  gap: 6,
-                  padding: "6px 12px",
-                  borderRadius: 12,
-                  border: "1px solid rgba(247,210,122,0.14)",
-                  background: "rgba(247,210,122,0.05)",
-                }}
-              >
-                <span
-                  style={{
-                    color: "rgba(240, 210, 138, 0.8)",
-                    fontSize: 8.5,
-                    fontWeight: 800,
-                    letterSpacing: 0.8,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  Toplam Kullanıcı
-                </span>
-                <span
-                  className="terron-user-badge-value"
-                  style={{ color: "#ffffff", fontSize: 13.5, fontWeight: 900 }}
-                >
-                  {(displayUserCount ?? DEFAULT_DISPLAY_USER_COUNT).toLocaleString("tr-TR")}
-                </span>
-              </div>
+              <span style={{ width: 6, height: 6, borderRadius: 6, background: "var(--t-accent)" }} />
+              1 m²’den başlayan arsa yatırımı
             </div>
+            <h1 style={{ fontSize: "clamp(32px, 4.3vw, 50px)", lineHeight: 1.06, letterSpacing: -1.5, fontWeight: 700, margin: "18px 0 0" }}>
+              <span style={{ whiteSpace: "nowrap" }}>Arsanın tamamını değil,</span>
+              <br />
+              <span style={{ color: "var(--t-accent)" }}>istediğiniz kadarını</span> alın.
+            </h1>
+            <p style={{ fontSize: 16.5, lineHeight: 1.6, color: "var(--t-text-2)", margin: "16px 0 0", maxWidth: 470 }}>
+              Türkiye’nin dört bir yanındaki arsalardan m² bazında pay alın, değerini haritada takip edin, dilediğinizde satın.
+            </p>
 
-            <div
-              style={{
-                borderRadius: 24,
-                padding: 22,
-                border: "1px solid rgba(255,255,255,0.08)",
-                background: "rgba(8, 14, 26, 0.42)",
-                boxShadow:
-                  "inset 0 1px 0 rgba(255,255,255,0.04), 0 16px 30px rgba(0,0,0,0.16)",
-                backdropFilter: "blur(14px)",
-              }}
-            >
-              <h1
-                style={{
-                  margin: "0 0 5px",
-                  fontSize: 25,
-                  fontWeight: 900,
-                  color: "#ffffff",
-                  letterSpacing: -0.2,
-                }}
-              >
-                {mode === "login" ? "Giriş Yap" : mode === "register" ? "Üyelik Oluştur" : "Şifre Sıfırlama"}
-              </h1>
-              <p
-                style={{
-                  margin: "0 0 18px",
-                  fontSize: 12.5,
-                  color: "rgba(200,208,222,0.62)",
-                  lineHeight: 1.5,
-                }}
-              >
-                {mode === "login"
-                  ? "Hesabınıza erişmek için bilgilerinizi girin."
-                  : mode === "register"
-                    ? "Türkiye'nin dijital arsa yatırım platformuna katılın."
-                    : "E-posta adresinize sıfırlama bağlantısı gönderelim."}
-              </p>
-
-              {mode === "login" && (
-                <div style={{ display: "grid", gap: 12 }}>
-                  <GlassInput
-                    type="email"
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="ornek@eposta.com"
-                    icon="✉"
-                  />
-
-                  <GlassInput
-                    type="password"
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="••••••••"
-                    icon="●"
-                  />
-
-                  <div
+            <ol style={{ listStyle: "none", padding: 0, margin: "28px 0 0", display: "grid", gap: 14 }}>
+              {steps.map((s, i) => (
+                <li key={s.t} style={{ display: "flex", gap: 14 }}>
+                  <span
                     style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 10,
-                      flexWrap: "wrap",
+                      width: 30,
+                      height: 30,
+                      borderRadius: 10,
+                      flexShrink: 0,
+                      display: "grid",
+                      placeItems: "center",
+                      fontSize: 13,
+                      fontWeight: 700,
+                      background: "var(--t-accent-soft)",
+                      color: "var(--t-accent)",
                     }}
                   >
-                    <label
+                    {i + 1}
+                  </span>
+                  <span>
+                    <span style={{ display: "block", fontWeight: 650, fontSize: 15 }}>{s.t}</span>
+                    <span style={{ display: "block", fontSize: 13.5, color: "var(--t-text-2)", marginTop: 2, lineHeight: 1.5 }}>{s.d}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 26 }}>
+              <Fact k="Alım ücreti" v="%0,5" />
+              <Fact k="Satış ücreti" v="%1" />
+              <Fact k="En az alım" v="1 m²" />
+              <Fact k="Gizli ücret" v="Yok" />
+            </div>
+          </section>
+
+          {/* Sağ: form */}
+          <section style={{ width: "100%", maxWidth: 430, justifySelf: "center" }}>
+            <div
+              style={{
+                borderRadius: 26,
+                background: "color-mix(in srgb, var(--t-surface) 92%, transparent)",
+                border: "1px solid var(--t-line-2)",
+                boxShadow: "var(--t-shadow)",
+                backdropFilter: "blur(14px)",
+                padding: 26,
+              }}
+            >
+              {mode !== "forgot" && (
+                <div
+                  role="tablist"
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    padding: 4,
+                    borderRadius: 14,
+                    background: "var(--t-surface-2)",
+                    border: "1px solid var(--t-line)",
+                    marginBottom: 22,
+                  }}
+                >
+                  {(["login", "register"] as const).map((m) => (
+                    <button
+                      key={m}
+                      role="tab"
+                      aria-selected={mode === m}
+                      onClick={() => switchMode(m)}
+                      className="t-press"
                       style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 8,
-                        color: "rgba(234, 213, 164, 0.92)",
-                        fontSize: 13,
+                        height: 38,
+                        borderRadius: 11,
+                        border: "none",
                         cursor: "pointer",
-                        userSelect: "none",
+                        fontSize: 14,
+                        fontWeight: 650,
+                        background: mode === m ? "var(--t-surface-3)" : "transparent",
+                        color: mode === m ? "var(--t-text)" : "var(--t-text-3)",
+                        boxShadow: mode === m ? "0 1px 2px rgba(0,0,0,0.2)" : "none",
                       }}
                     >
-                      <input
-                        type="checkbox"
-                        checked={rememberMe}
-                        onChange={(e) => setRememberMe(e.target.checked)}
-                        style={{ width: 16, height: 16, accentColor: "#d8a94d", cursor: "pointer" }}
-                      />
-                      Beni hatırla
-                    </label>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode("forgot");
-                        setResetEmail(loginEmail);
-                        setMsg(null);
-                      }}
-                      style={linkButtonStyle}
-                    >
-                      Şifremi unuttum
+                      {m === "login" ? "Giriş yap" : "Hesap oluştur"}
                     </button>
-                  </div>
-
-                  <button
-                    className="terron-main-action"
-                    onClick={signIn}
-                    disabled={loading}
-                    style={primaryButtonStyle}
-                  >
-                    {loading ? "Bekleyin..." : "Giriş Yap"}
-                  </button>
-
-                  <div style={{ textAlign: "center", fontSize: 13, color: "rgba(200,208,222,0.62)" }}>
-                    Hesabınız yok mu?{" "}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode("register");
-                        setMsg(null);
-                      }}
-                      disabled={loading}
-                      style={{ ...linkButtonStyle, fontSize: 13, fontWeight: 800 }}
-                    >
-                      Üyelik oluşturun
-                    </button>
-                  </div>
+                  ))}
                 </div>
               )}
 
-              {mode === "forgot" && (
-                <div style={{ display: "grid", gap: 12 }}>
-                  <GlassInput
-                    type="email"
-                    value={resetEmail}
-                    onChange={(e) => setResetEmail(e.target.value)}
-                    placeholder="ornek@eposta.com"
-                    icon="✉"
-                  />
-
-                  <button onClick={resetPassword} disabled={loading} style={primaryButtonStyle}>
-                    {loading ? "Gönderiliyor..." : "Şifre Sıfırlama Linki Gönder"}
-                  </button>
-
-                  <div style={{ textAlign: "center" }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode("login");
-                        setMsg(null);
-                      }}
-                      style={{ ...linkButtonStyle, fontSize: 13, fontWeight: 800 }}
-                    >
-                      ← Girişe dön
-                    </button>
+              {mode === "login" && (
+                <form onSubmit={signIn} style={{ display: "grid", gap: 14 }}>
+                  <div>
+                    <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: -0.4 }}>Tekrar hoş geldiniz</div>
+                    <div style={{ fontSize: 13.5, color: "var(--t-text-2)", marginTop: 4 }}>Hesabınıza giriş yapın.</div>
                   </div>
-                </div>
+                  <Field label="E-posta">
+                    <Input type="email" autoComplete="email" value={loginEmail} onChange={setLoginEmail} placeholder="ornek@eposta.com" />
+                  </Field>
+                  <Field
+                    label="Şifre"
+                    right={
+                      <button type="button" onClick={() => switchMode("forgot")} style={linkBtn}>
+                        Şifremi unuttum
+                      </button>
+                    }
+                  >
+                    <div style={{ position: "relative" }}>
+                      <Input
+                        type={showPw ? "text" : "password"}
+                        autoComplete="current-password"
+                        value={loginPassword}
+                        onChange={setLoginPassword}
+                        placeholder="Şifreniz"
+                        style={{ paddingRight: 70 }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPw((v) => !v)}
+                        style={{ ...linkBtn, position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)" }}
+                      >
+                        {showPw ? "Gizle" : "Göster"}
+                      </button>
+                    </div>
+                  </Field>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--t-text-2)", cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      style={{ accentColor: "var(--t-accent)", width: 16, height: 16 }}
+                    />
+                    E-postamı hatırla
+                  </label>
+                  <Message msg={msg} isError={isError} />
+                  <Primary loading={loading}>Giriş yap</Primary>
+                </form>
               )}
 
               {mode === "register" && (
-                <div style={{ display: "grid", gap: 12 }}>
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                      gap: 12,
-                    }}
-                  >
-                    <Field label="İsim Soyisim *">
-                      <input
-                        type="text"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        placeholder="Ad Soyad"
-                        style={inputStyle}
-                      />
+                <form onSubmit={signUp} style={{ display: "grid", gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: -0.4 }}>Hesap oluşturun</div>
+                    <div style={{ fontSize: 13.5, color: "var(--t-text-2)", marginTop: 4 }}>Bir dakikanızı alır. Üyelik ücretsizdir.</div>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                    <Field label="Ad soyad *">
+                      <Input value={fullName} onChange={setFullName} autoComplete="name" placeholder="Ad Soyad" />
                     </Field>
-
-                    <Field label="Kullanıcı Adı *">
-                      <input
-                        type="text"
-                        value={username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        placeholder="@kullaniciadi"
-                        style={inputStyle}
-                      />
+                    <Field label="Kullanıcı adı *">
+                      <Input value={username} onChange={setUsername} autoComplete="username" placeholder="kullaniciadi" />
                     </Field>
-
-                    <Field label="E-posta *">
-                      <input
-                        type="email"
-                        value={registerEmail}
-                        onChange={(e) => setRegisterEmail(e.target.value)}
-                        placeholder="ornek@eposta.com"
-                        style={inputStyle}
-                      />
-                    </Field>
-
+                  </div>
+                  <Field label="E-posta *">
+                    <Input type="email" value={registerEmail} onChange={setRegisterEmail} autoComplete="email" placeholder="ornek@eposta.com" />
+                  </Field>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                     <Field label="Şifre *">
-                      <input
-                        type="password"
-                        value={registerPassword}
-                        onChange={(e) => setRegisterPassword(e.target.value)}
-                        placeholder="En az 6 karakter"
-                        style={inputStyle}
-                      />
+                      <Input type="password" value={registerPassword} onChange={setRegisterPassword} autoComplete="new-password" placeholder="En az 6 karakter" />
                     </Field>
-
-                    <Field label="Şifre Tekrar *">
-                      <input
+                    <Field label="Şifre tekrar *">
+                      <Input
                         type="password"
                         value={registerPasswordConfirm}
-                        onChange={(e) => setRegisterPasswordConfirm(e.target.value)}
-                        placeholder="Şifre tekrar"
-                        style={inputStyle}
+                        onChange={setRegisterPasswordConfirm}
+                        autoComplete="new-password"
+                        placeholder="Tekrar"
                       />
                     </Field>
-
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                     <Field label="İl">
-                      <input
-                        type="text"
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        placeholder="İstanbul"
-                        style={inputStyle}
-                      />
+                      <Input value={city} onChange={setCity} placeholder="İstanbul" />
                     </Field>
-
                     <Field label="İlçe">
-                      <input
-                        type="text"
-                        value={district}
-                        onChange={(e) => setDistrict(e.target.value)}
-                        placeholder="Kadıköy"
-                        style={inputStyle}
-                      />
+                      <Input value={district} onChange={setDistrict} placeholder="Kadıköy" />
                     </Field>
                   </div>
+                  <label style={{ display: "flex", alignItems: "flex-start", gap: 9, fontSize: 12.5, color: "var(--t-text-2)", lineHeight: 1.5, cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={riskOk}
+                      onChange={(e) => setRiskOk(e.target.checked)}
+                      style={{ accentColor: "var(--t-accent)", width: 16, height: 16, marginTop: 2, flexShrink: 0 }}
+                    />
+                    Arsa değerinin artabileceği gibi düşebileceğini ve geçmiş fiyatların gelecek için garanti olmadığını anlıyorum.
+                  </label>
+                  <Message msg={msg} isError={isError} />
+                  <Primary loading={loading}>Hesabımı oluştur</Primary>
+                </form>
+              )}
 
-                  <button onClick={signUp} disabled={loading} style={primaryButtonStyle}>
-                    {loading ? "Üyelik oluşturuluyor..." : "Hesabı Oluştur"}
-                  </button>
-
-                  <div style={{ textAlign: "center" }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode("login");
-                        setMsg(null);
-                      }}
-                      style={{ ...linkButtonStyle, fontSize: 13, fontWeight: 800 }}
-                    >
-                      ← Giriş ekranına dön
-                    </button>
+              {mode === "forgot" && (
+                <form onSubmit={resetPassword} style={{ display: "grid", gap: 14 }}>
+                  <div>
+                    <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: -0.4 }}>Şifrenizi sıfırlayın</div>
+                    <div style={{ fontSize: 13.5, color: "var(--t-text-2)", marginTop: 4 }}>
+                      E-posta adresinize bir sıfırlama bağlantısı göndereceğiz.
+                    </div>
                   </div>
-                </div>
+                  <Field label="E-posta">
+                    <Input type="email" value={resetEmail} onChange={setResetEmail} autoComplete="email" placeholder="ornek@eposta.com" />
+                  </Field>
+                  <Message msg={msg} isError={isError} />
+                  <Primary loading={loading}>Bağlantı gönder</Primary>
+                  <button type="button" onClick={() => switchMode("login")} style={{ ...linkBtn, justifySelf: "center", fontSize: 13.5 }}>
+                    ← Girişe dön
+                  </button>
+                </form>
               )}
-
-              {msg && (
-                <div
-                  style={{
-                    marginTop: 12,
-                    borderRadius: 14,
-                    padding: "10px 12px",
-                    background: isError ? "rgba(239, 68, 68, 0.10)" : "rgba(34, 197, 94, 0.10)",
-                    border: isError
-                      ? "1px solid rgba(239, 68, 68, 0.18)"
-                      : "1px solid rgba(34, 197, 94, 0.18)",
-                    color: isError ? "#fca5a5" : "#86efac",
-                    fontSize: 13,
-                  }}
-                >
-                  {msg}
-                </div>
-              )}
-
-              <div
-                style={{
-                  marginTop: 16,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                  color: "rgba(180,190,205,0.5)",
-                  fontSize: 10.5,
-                  fontWeight: 700,
-                  letterSpacing: 0.2,
-                }}
-              >
-                🔒 Verileriniz 256-bit SSL ile şifrelenir · KVKK uyumlu
-              </div>
             </div>
-          </div>
-
-          {!isRegister && (
-            <div
-              className="terron-globe-col"
-              style={{
-                position: "relative",
-                minHeight: 500,
-                borderRadius: 24,
-                overflow: "hidden",
-                border: "1px solid rgba(255,255,255,0.05)",
-                background: "rgba(255,255,255,0.02)",
-                backdropFilter: "blur(6px)",
-              }}
-            >
-              <TerronHeroGlobe />
-            </div>
-          )}
+            <p style={{ fontSize: 12, color: "var(--t-text-3)", textAlign: "center", margin: "14px 0 0", lineHeight: 1.5 }}>
+              Giriş bilgileriniz şifreli bağlantıyla iletilir. Şifrenizi kimseyle paylaşmayın.
+            </p>
+          </section>
         </div>
+
+        <footer style={{ fontSize: 12, color: "var(--t-text-3)", lineHeight: 1.55, maxWidth: 760 }}>
+          Terron bir yatırım danışmanlığı hizmeti değildir. Arsa değerleri piyasa koşullarına göre artabilir veya düşebilir; yatırım kararınızı kendi
+          değerlendirmenizle verin.
+        </footer>
       </div>
-    </div>
+    </main>
   );
 }
 
-function TickerBar({
-  items,
-  title,
-  reverse = false,
-  accent,
-}: {
-  items: { label: string; value: string; positive: boolean }[];
-  title: string;
-  reverse?: boolean;
-  accent: string;
-}) {
+const linkBtn: React.CSSProperties = {
+  background: "none",
+  border: "none",
+  padding: 0,
+  cursor: "pointer",
+  color: "var(--t-accent)",
+  fontSize: 12.5,
+  fontWeight: 600,
+};
+
+function Fact({ k, v }: { k: string; v: string }) {
   return (
     <div
       style={{
-        overflow: "hidden",
-        borderRadius: 16,
-        border: "1px solid rgba(255,255,255,0.05)",
-        background: "rgba(9, 15, 28, 0.34)",
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
-        backdropFilter: "blur(8px)",
+        padding: "9px 14px",
+        borderRadius: 14,
+        border: "1px solid var(--t-line)",
+        background: "color-mix(in srgb, var(--t-surface) 80%, transparent)",
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          minHeight: 28,
-          padding: "7px 12px",
-          borderBottom: "1px solid rgba(255,255,255,0.05)",
-        }}
-      >
-        <span
-          style={{
-            width: 7,
-            height: 7,
-            borderRadius: "50%",
-            background: accent,
-            boxShadow: `0 0 14px ${accent}66`,
-            flexShrink: 0,
-          }}
-        />
-        <span
-          style={{
-            color: "#eef3fb",
-            fontSize: 10.5,
-            fontWeight: 800,
-            letterSpacing: 1.2,
-          }}
-        >
-          {title}
-        </span>
-      </div>
-
-      <div className="terron-ticker-shell">
-        <div className={reverse ? "terron-ticker-track-reverse" : "terron-ticker-track"}>
-          {[...items, ...items].map((item, index) => (
-            <div
-              key={`${item.label}-${index}`}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                minHeight: 32,
-                padding: "7px 12px",
-                borderRight: "1px solid rgba(255,255,255,0.05)",
-                whiteSpace: "nowrap",
-                flexShrink: 0,
-              }}
-            >
-              <span
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: "50%",
-                  background: accent,
-                  boxShadow: `0 0 12px ${accent}55`,
-                  flexShrink: 0,
-                }}
-              />
-              <span
-                style={{
-                  color: "#f6f8fc",
-                  fontSize: 11,
-                  fontWeight: 700,
-                }}
-              >
-                {item.label}
-              </span>
-              <span
-                style={{
-                  color: item.positive ? "#9bf2b7" : "#fda4af",
-                  fontSize: 11,
-                  fontWeight: 800,
-                }}
-              >
-                {item.value}
-              </span>
-            </div>
-          ))}
-        </div>
+      <div style={{ fontSize: 11.5, color: "var(--t-text-3)" }}>{k}</div>
+      <div className="t-num" style={{ fontSize: 15, fontWeight: 700, marginTop: 1 }}>
+        {v}
       </div>
     </div>
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, right, children }: { label: string; right?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div>
-      <label
-        style={{
-          display: "block",
-          marginBottom: 7,
-          color: "rgba(215, 222, 236, 0.94)",
-          fontSize: 13,
-          fontWeight: 700,
-        }}
-      >
+    <label style={{ display: "grid", gap: 6, minWidth: 0 }}>
+      <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, fontWeight: 600, color: "var(--t-text-2)" }}>
         {label}
-      </label>
+        {right}
+      </span>
       {children}
-    </div>
+    </label>
   );
 }
 
-function GlassInput({
-  type,
+function Input({
   value,
   onChange,
+  type = "text",
   placeholder,
-  icon,
+  autoComplete,
+  style,
 }: {
-  type: string;
   value: string;
-  onChange: React.ChangeEventHandler<HTMLInputElement>;
-  placeholder: string;
-  icon: string;
+  onChange: (v: string) => void;
+  type?: string;
+  placeholder?: string;
+  autoComplete?: string;
+  style?: React.CSSProperties;
 }) {
   return (
-    <div
-      className="terron-glass-input"
+    <input
+      type={type}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      autoComplete={autoComplete}
+      className="t-focus"
       style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        borderRadius: 18,
+        width: "100%",
+        height: 48,
+        borderRadius: 13,
+        border: "1px solid var(--t-line-2)",
+        background: "var(--t-surface-2)",
+        color: "var(--t-text)",
         padding: "0 14px",
-        minHeight: 54,
-        background: "rgba(11, 19, 34, 0.44)",
-        border: "1px solid rgba(255,255,255,0.08)",
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03), 0 12px 22px rgba(0,0,0,0.14)",
-        backdropFilter: "blur(10px)",
+        fontSize: 15,
+        outline: "none",
+        minWidth: 0,
+        ...style,
       }}
-    >
-      <div
-        style={{
-          width: 30,
-          height: 30,
-          borderRadius: 9,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: "#efcc82",
-          border: "1px solid rgba(247,210,122,0.16)",
-          background: "rgba(247,210,122,0.06)",
-          fontWeight: 800,
-          fontSize: 14,
-          flexShrink: 0,
-        }}
-      >
-        {icon}
-      </div>
-
-      <input
-        type={type}
-        value={value}
-        onChange={onChange}
-        placeholder={placeholder}
-        style={{
-          width: "100%",
-          border: "none",
-          outline: "none",
-          background: "transparent",
-          color: "#ffffff",
-          fontSize: 15,
-          fontWeight: 500,
-        }}
-      />
-    </div>
+    />
   );
 }
 
-function formatTryPair(value?: string | number | null) {
-  if (value === null || value === undefined || value === "") return "…";
-  const num = Number(value);
-  if (Number.isNaN(num)) return String(value);
-  return `₺${num.toLocaleString("tr-TR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+function Primary({ loading, children }: { loading: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="submit"
+      disabled={loading}
+      className="t-press"
+      style={{
+        height: 50,
+        borderRadius: 14,
+        border: "none",
+        cursor: loading ? "wait" : "pointer",
+        background: "var(--t-accent)",
+        color: "var(--t-accent-ink)",
+        fontSize: 15.5,
+        fontWeight: 700,
+        opacity: loading ? 0.7 : 1,
+        marginTop: 2,
+      }}
+    >
+      {loading ? "Lütfen bekleyin…" : children}
+    </button>
+  );
 }
 
-function formatUsd(value?: number | null) {
-  if (typeof value !== "number" || Number.isNaN(value)) return "…";
-  return `$${value.toLocaleString("en-US", {
-    maximumFractionDigits: 0,
-  })}`;
+function Message({ msg, isError }: { msg: string | null; isError: boolean }) {
+  if (!msg) return null;
+  return (
+    <div
+      role={isError ? "alert" : "status"}
+      style={{
+        fontSize: 13,
+        lineHeight: 1.45,
+        padding: "10px 12px",
+        borderRadius: 12,
+        background: isError ? "var(--t-down-soft)" : "var(--t-up-soft)",
+        color: isError ? "var(--t-down)" : "var(--t-up)",
+      }}
+    >
+      {msg}
+    </div>
+  );
 }
-
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  padding: "11px 13px",
-  borderRadius: 14,
-  border: "1px solid rgba(255,255,255,0.10)",
-  background: "rgba(255,255,255,0.04)",
-  color: "#ffffff",
-  outline: "none",
-  fontSize: 14,
-  boxSizing: "border-box",
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03)",
-};
-
-const primaryButtonStyle: React.CSSProperties = {
-  width: "100%",
-  minHeight: 48,
-  padding: "12px 16px",
-  borderRadius: 14,
-  border: "none",
-  background: "linear-gradient(135deg, #F3D68A 0%, #C9962F 100%)",
-  color: "#12161f",
-  fontSize: 15.5,
-  fontWeight: 900,
-  cursor: "pointer",
-  boxShadow: "0 10px 20px rgba(201,150,47,0.26)",
-};
-
-const linkButtonStyle: React.CSSProperties = {
-  background: "transparent",
-  border: "none",
-  color: "#ead3a0",
-  fontSize: 13,
-  cursor: "pointer",
-  padding: 0,
-};

@@ -385,7 +385,17 @@ function SceneContent() {
   );
 }
 
-export default function TerronHeroGlobe() {
+/** bare: yalnızca 3B küre — arka plan, rozetler ve "CANLI" gibi etiketler olmadan (giriş sayfası arka planı). */
+export default function TerronHeroGlobe({ bare = false }: { bare?: boolean } = {}) {
+  if (bare) {
+    return (
+      <Canvas dpr={[1, 2]} gl={{ antialias: true, alpha: true }} style={{ position: "absolute", inset: 0 }}>
+        <Suspense fallback={null}>
+          <SceneContent />
+        </Suspense>
+      </Canvas>
+    );
+  }
   return (
     <div
       style={{
