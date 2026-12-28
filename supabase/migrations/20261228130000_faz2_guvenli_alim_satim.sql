@@ -53,11 +53,9 @@ DROP TRIGGER IF EXISTS trg_wallet_ledger_immutable ON public.wallet_ledger;
 CREATE TRIGGER trg_wallet_ledger_immutable BEFORE UPDATE OR DELETE ON public.wallet_ledger
   FOR EACH ROW EXECUTE FUNCTION public.terron_ledger_immutable();
 
--- Mevcut bakiyeleri açılış kaydı olarak deftere işle (bir kez).
-INSERT INTO public.wallet_ledger (user_id, delta, balance_after, kind, note)
-SELECT w.user_id, w.balance, w.balance, 'opening_balance', 'Faz 2 öncesi mevcut bakiye'
-FROM public.wallets w
-WHERE NOT EXISTS (SELECT 1 FROM public.wallet_ledger l WHERE l.user_id = w.user_id);
+-- NOT: Mevcut bakiyelerin deftere "açılış bakiyesi" olarak yazılması BU dosyada YOK.
+-- Canlıda bakiyelerin bir kısmı bedava verilmiş sahte bakiye olabilir; önce gerçek havalelerle
+-- mutabakat yapılmalı, sonra supabase/ops/03_acilis_bakiyeleri.sql çalıştırılmalı.
 
 -- 3) Fiyat: getTerronSalePricePerM2 (lib/propertySalePrice.ts) ile birebir.
 CREATE OR REPLACE FUNCTION public.terron_sale_price_per_m2(p public.properties)

@@ -1,0 +1,19 @@
+-- =====================================================================================
+-- BAKİYE DÜZELTME — mutabakat kararlarına göre, açılış bakiyelerinden ÖNCE
+-- =====================================================================================
+-- Her satır = bir karar. Platform sahibi, 01 kontrolündeki her bakiye için gerçek havale
+-- kayıtlarına bakıp karar verir. Bu dosya ŞABLONDUR: satırlar karar verildikten sonra doldurulur.
+--
+-- Kural: Bakiyeyi doğrudan UPDATE ile değiştirmeyin; her düzeltme terron_admin_adjust_balance
+-- ile yapılır ve açıklaması (neden, hangi dekont) deftere yazılır.
+--   p_delta > 0  : bakiye ekler  (admin_credit)
+--   p_delta < 0  : bakiye düşer  (admin_debit) — bakiye eksiye düşemez
+--   p_actor      : admin@terron.com kullanıcısının id'si
+-- =====================================================================================
+
+-- ÖRNEK (çalıştırmadan önce e-posta, tutar ve açıklamayı değiştirin):
+-- SELECT public.terron_admin_adjust_balance(
+--   (SELECT id FROM auth.users WHERE lower(email) = lower('kullanici@ornek.com')),
+--   -1000000,
+--   (SELECT id FROM auth.users WHERE lower(email) = 'admin@terron.com'),
+--   'Mutabakat 2026-12: kayıt sırasında otomatik verilen bedava 1.000.000 ₺ geri alındı');
