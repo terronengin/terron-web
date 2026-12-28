@@ -10,6 +10,7 @@ import { getTerronSalePricePerM2, type TerronPropertyPricingInput } from "@/lib/
 import { AppShell } from "../components/AppShell";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { LOCALES } from "@/lib/i18n/locales";
+import { TEMALAR, useTema, type TemaKey } from "@/lib/ui/theme";
 
 type ProfileInfo = {
   email: string;
@@ -38,25 +39,25 @@ type PropertyLite = {
 };
 
 const card: React.CSSProperties = {
-  borderRadius: 16,
-  background: "rgba(12,20,38,0.92)",
-  border: "1px solid rgba(255,255,255,0.08)",
-  boxShadow: "0 8px 24px rgba(255,255,255,0.06)",
-  padding: 16,
+  borderRadius: 20,
+  background: "var(--t-surface)",
+  border: "1px solid var(--t-line)",
+  boxShadow: "var(--t-shadow)",
+  padding: 18,
 };
 
-const rowLabel: React.CSSProperties = { fontSize: 11, opacity: 0.5, fontWeight: 700, letterSpacing: 0.2 };
+const rowLabel: React.CSSProperties = { fontSize: 11.5, color: "var(--t-text-3)", fontWeight: 600, letterSpacing: 0.4 };
 const rowValue: React.CSSProperties = { fontSize: 14, fontWeight: 700, marginTop: 3 };
 
 const fieldInput: React.CSSProperties = {
   width: "100%",
-  height: 40,
-  padding: "0 12px",
+  height: 46,
+  padding: "0 14px",
   borderRadius: 12,
-  background: "rgba(12,20,38,0.92)",
-  border: "1px solid rgba(255,255,255,0.14)",
-  color: "white",
-  fontSize: 13,
+  background: "var(--t-surface-2)",
+  border: "1px solid var(--t-line-2)",
+  color: "var(--t-text)",
+  fontSize: 14.5,
   outline: "none",
   marginBottom: 8,
   boxSizing: "border-box",
@@ -64,7 +65,7 @@ const fieldInput: React.CSSProperties = {
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <div style={{ padding: "10px 0", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+    <div style={{ padding: "10px 0", borderBottom: "1px solid var(--t-line)" }}>
       <div style={rowLabel}>{label}</div>
       <div style={rowValue}>{value || "—"}</div>
     </div>
@@ -83,8 +84,8 @@ function NavRow({ label, onClick, danger }: { label: string; onClick: () => void
         padding: "13px 4px",
         background: "transparent",
         border: "none",
-        borderBottom: "1px solid rgba(255,255,255,0.06)",
-        color: danger ? "#fca5a5" : "white",
+        borderBottom: "1px solid var(--t-line)",
+        color: danger ? "var(--t-down)" : "var(--t-text)",
         fontSize: 14,
         fontWeight: 700,
         cursor: "pointer",
@@ -94,6 +95,51 @@ function NavRow({ label, onClick, danger }: { label: string; onClick: () => void
       <span>{label}</span>
       <span style={{ opacity: 0.35 }}>›</span>
     </button>
+  );
+}
+
+const THEME_SWATCH: Record<TemaKey, { bg: string; surface: string; accent: string; text: string }> = {
+  gece: { bg: "#07090e", surface: "#121620", accent: "#e3c377", text: "#f2efe8" },
+  fildisi: { bg: "#f6f3ec", surface: "#ffffff", accent: "#1f5a49", text: "#16181d" },
+  zumrut: { bg: "#06110d", surface: "#0f211a", accent: "#d9b96d", text: "#eef1ea" },
+};
+
+function ThemePicker() {
+  const { tema, setTema } = useTema();
+  return (
+    <div role="radiogroup" aria-label="Tema" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+      {TEMALAR.map((x) => {
+        const s = THEME_SWATCH[x.key];
+        const on = tema === x.key;
+        return (
+          <button
+            key={x.key}
+            role="radio"
+            aria-checked={on}
+            onClick={() => setTema(x.key)}
+            className="t-press"
+            style={{
+              textAlign: "left",
+              padding: 8,
+              borderRadius: 16,
+              cursor: "pointer",
+              background: "var(--t-surface-2)",
+              border: on ? "2px solid var(--t-accent)" : "1px solid var(--t-line-2)",
+              color: "var(--t-text)",
+            }}
+          >
+            <div style={{ height: 58, borderRadius: 10, background: s.bg, padding: 8, display: "grid", gap: 5, alignContent: "start" }}>
+              <div style={{ height: 8, width: "55%", borderRadius: 4, background: s.text, opacity: 0.9 }} />
+              <div style={{ height: 22, borderRadius: 6, background: s.surface, display: "flex", alignItems: "center", padding: "0 6px" }}>
+                <div style={{ height: 8, width: 28, borderRadius: 4, background: s.accent }} />
+              </div>
+            </div>
+            <div style={{ fontSize: 13, fontWeight: 650, marginTop: 8 }}>{x.label}</div>
+            <div style={{ fontSize: 11, color: "var(--t-text-3)", marginTop: 1, lineHeight: 1.35 }}>{x.desc}</div>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -246,26 +292,26 @@ export default function ProfilePage() {
 
   return (
     <AppShell>
-      <div style={{ position: "absolute", inset: 0, overflowY: "auto", background: "rgba(12,20,38,0.92)", color: "white" }}>
+      <div style={{ position: "absolute", inset: 0, overflowY: "auto", background: "var(--t-bg)", color: "var(--t-text)" }}>
         <div style={{ maxWidth: 640, margin: "0 auto", padding: "18px 14px 40px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-            <h1 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>{t("profile.title")}</h1>
+            <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, letterSpacing: -0.6 }}>{t("profile.title")}</h1>
             <select
               value={locale}
               onChange={(e) => setLocale(e.target.value as (typeof LOCALES)[number]["code"])}
               style={{
                 padding: "7px 10px",
                 borderRadius: 10,
-                border: "1px solid rgba(255,255,255,0.14)",
-                background: "rgba(255,255,255,0.04)",
-                color: "white",
+                border: "1px solid var(--t-line-2)",
+                background: "var(--t-surface)",
+                color: "var(--t-text)",
                 fontSize: 12.5,
                 fontWeight: 700,
               }}
               title={t("profile.language")}
             >
               {LOCALES.map((l) => (
-                <option key={l.code} value={l.code} style={{ color: "#0F172A" }}>
+                <option key={l.code} value={l.code}>
                   {l.nativeLabel}
                 </option>
               ))}
@@ -280,9 +326,9 @@ export default function ProfilePage() {
                 style={{
                   padding: "10px 20px",
                   borderRadius: 12,
-                  border: "1px solid rgba(245,215,110,0.4)",
-                  background: "linear-gradient(135deg, #e8d48a, #c9a227)",
-                  color: "#0a0f1a",
+                  border: "none",
+                  background: "var(--t-accent)",
+                  color: "var(--t-accent-ink)",
                   fontWeight: 800,
                   cursor: "pointer",
                 }}
@@ -299,8 +345,9 @@ export default function ProfilePage() {
                     height: 56,
                     borderRadius: 16,
                     overflow: "hidden",
-                    background: "rgba(255,255,255,0.04)",
-                    border: "1px solid rgba(255,255,255,0.1)",
+                    background: "var(--t-accent-soft)",
+                    color: "var(--t-accent)",
+                    border: "1px solid var(--t-line)",
                     display: "grid",
                     placeItems: "center",
                     flexShrink: 0,
@@ -328,24 +375,31 @@ export default function ProfilePage() {
                   <div style={{ fontSize: 19, fontWeight: 800, marginTop: 4 }}>₺{formatTRY(investmentTotals.invested)}</div>
                 </div>
                 <div>
-                  <div style={rowLabel}>ŞUANKİ TOPLAM KÂR</div>
+                  <div style={rowLabel}>ŞU ANKİ KÂR / ZARAR</div>
                   <div
                     style={{
                       fontSize: 19,
                       fontWeight: 800,
                       marginTop: 4,
-                      color: investmentTotals.profit >= 0 ? "#86efac" : "#fca5a5",
+                      color: investmentTotals.profit >= 0 ? "var(--t-up)" : "var(--t-down)",
                     }}
                   >
-                    {investmentTotals.profit >= 0 ? "+" : ""}
-                    ₺{formatTRY(investmentTotals.profit)}
+                    {investmentTotals.profit >= 0 ? "+" : "−"}
+                    ₺{formatTRY(Math.abs(investmentTotals.profit))}
                   </div>
                 </div>
               </div>
 
+              {/* Görünüm */}
+              <div style={{ ...card, marginBottom: 14 }}>
+                <div style={{ fontSize: 15, fontWeight: 650 }}>Görünüm</div>
+                <div style={{ fontSize: 12.5, color: "var(--t-text-3)", marginTop: 2, marginBottom: 12 }}>Seçiminiz bu cihazda hatırlanır.</div>
+                <ThemePicker />
+              </div>
+
               {/* Kişisel bilgiler */}
               <div style={{ ...card, marginBottom: 14 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 4, opacity: 0.85 }}>{t("profile.personalInfo")}</div>
+                <div style={{ fontSize: 15, fontWeight: 650, marginBottom: 4 }}>{t("profile.personalInfo")}</div>
                 <InfoRow label={t("profile.fullName")} value={info.displayName} />
                 <InfoRow label={t("profile.email")} value={info.email} />
                 <InfoRow label={t("profile.city")} value={info.city} />
@@ -356,7 +410,7 @@ export default function ProfilePage() {
 
               {/* Banka bilgileri */}
               <div style={{ ...card, marginBottom: 14 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 10, opacity: 0.85 }}>Banka Bilgileri</div>
+                <div style={{ fontSize: 15, fontWeight: 650, marginBottom: 12 }}>Banka Bilgileri</div>
                 <input
                   value={bankName}
                   onChange={(e) => setBankName(e.target.value)}
@@ -376,7 +430,7 @@ export default function ProfilePage() {
                   style={fieldInput}
                 />
                 {bankMsg ? (
-                  <div style={{ fontSize: 12, marginBottom: 8, color: bankMsg.error ? "#fca5a5" : "#86efac", fontWeight: 700 }}>
+                  <div style={{ fontSize: 12, marginBottom: 8, color: bankMsg.error ? "var(--t-down)" : "var(--t-up)", fontWeight: 700 }}>
                     {bankMsg.text}
                   </div>
                 ) : null}
@@ -387,9 +441,9 @@ export default function ProfilePage() {
                     width: "100%",
                     padding: "11px 0",
                     borderRadius: 12,
-                    border: "1px solid rgba(245,215,110,0.4)",
-                    background: bankSaving ? "rgba(255,255,255,0.04)" : "linear-gradient(135deg, #e8d48a, #c9a227)",
-                    color: bankSaving ? "white" : "#0a0f1a",
+                    border: "none",
+                    background: "var(--t-accent)",
+                    color: "var(--t-accent-ink)",
                     fontWeight: 800,
                     fontSize: 13,
                     cursor: bankSaving ? "not-allowed" : "pointer",
@@ -398,14 +452,14 @@ export default function ProfilePage() {
                 >
                   {bankSaving ? t("profile.updating") : "Kaydet"}
                 </button>
-                <p style={{ margin: "10px 0 0", fontSize: 10.5, opacity: 0.45, lineHeight: 1.5 }}>
-                  Para çekerken sağ üstteki bakiyeye dokunduğunda bu bilgiler otomatik doldurulur.
+                <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--t-text-3)", lineHeight: 1.5 }}>
+                  Para çekme talebinizde bu hesap kullanılır. Hesap adınıza kayıtlı olmalıdır.
                 </p>
               </div>
 
               {/* Şifre değiştir */}
               <div style={{ ...card, marginBottom: 14 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 10, opacity: 0.85 }}>{t("profile.changePassword")}</div>
+                <div style={{ fontSize: 15, fontWeight: 650, marginBottom: 12 }}>{t("profile.changePassword")}</div>
                 <input
                   type="password"
                   value={newPassword}
@@ -421,7 +475,7 @@ export default function ProfilePage() {
                   style={{ ...fieldInput, marginBottom: 10 }}
                 />
                 {pwMsg ? (
-                  <div style={{ fontSize: 12, marginBottom: 10, color: pwMsg.error ? "#fca5a5" : "#86efac", fontWeight: 700 }}>
+                  <div style={{ fontSize: 12, marginBottom: 10, color: pwMsg.error ? "var(--t-down)" : "var(--t-up)", fontWeight: 700 }}>
                     {pwMsg.text}
                   </div>
                 ) : null}
@@ -432,9 +486,9 @@ export default function ProfilePage() {
                     width: "100%",
                     padding: "11px 0",
                     borderRadius: 12,
-                    border: "1px solid rgba(245,215,110,0.4)",
-                    background: pwSaving ? "rgba(255,255,255,0.04)" : "linear-gradient(135deg, #e8d48a, #c9a227)",
-                    color: pwSaving ? "white" : "#0a0f1a",
+                    border: "none",
+                    background: "var(--t-accent)",
+                    color: "var(--t-accent-ink)",
                     fontWeight: 800,
                     fontSize: 13,
                     cursor: pwSaving ? "not-allowed" : "pointer",
