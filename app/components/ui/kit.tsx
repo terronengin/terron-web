@@ -479,7 +479,7 @@ export function PageTitle({ title, subtitle, right }: { title: string; subtitle?
   return (
     <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, marginBottom: 18, flexWrap: "wrap" }}>
       <div>
-        <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: -0.5, color: "var(--t-text)" }}>{title}</h1>
+        <h1 className="t-display" style={{ margin: 0, fontSize: 34, fontWeight: 500, letterSpacing: -0.6, lineHeight: 1.08, color: "var(--t-text)" }}>{title}</h1>
         {subtitle ? <div style={{ marginTop: 4, fontSize: 13.5, color: "var(--t-text-2)" }}>{subtitle}</div> : null}
       </div>
       {right}

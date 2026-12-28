@@ -298,7 +298,7 @@ export default function PortfolioPage() {
                   {loading ? (
                     <Skeleton h={38} w={220} style={{ marginTop: 8 }} />
                   ) : (
-                    <div className="t-num" style={{ fontSize: 38, fontWeight: 700, letterSpacing: -1.2, marginTop: 6 }}>
+                    <div className="t-num t-display" style={{ fontSize: 46, fontWeight: 500, letterSpacing: -1.2, marginTop: 6, lineHeight: 1.05 }}>
                       ₺{fmtTRY(totals.value)}
                     </div>
                   )}

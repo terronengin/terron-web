@@ -6,6 +6,7 @@ import { executePropertyBuy, getActiveBuyQuote } from "@/lib/buyFlow";
 import { invalidatePropertiesCache } from "@/lib/propertiesCache";
 import { ensureAndLoadWallet, WALLET_CHANGED_EVENT } from "@/lib/wallet";
 import { availableM2, priceAtFill, priceBreakdown, priceCurve, soldRatio } from "@/lib/ui/marketData";
+import { LandThumb, M2Tiles } from "../ui/brand";
 import { AreaChart, Badge, Button, Delta, Divider, Eyebrow, FillBar, fmtM2, fmtTRY, ParcelGrid, Pill, Row } from "../ui/kit";
 
 function CurveStat({ label, value, delta }: { label: string; value: string; delta?: number }) {
@@ -75,6 +76,20 @@ export function PropertyDetail({
   const atFull = priceAtFill(p, 1);
   const trend30 = Number(p.last_30d_change ?? 0);
 
+  // İlk açılışta varsayılan miktar bakiyeyi aşıyorsa, bakiyenin yettiği en yüksek miktara indir
+  // (kullanıcı ilk anda kırmızı "yetersiz bakiye" uyarısıyla karşılaşmasın). Her arsa için bir kez.
+  const fittedFor = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (balance == null || fittedFor.current === p.id) return;
+    fittedFor.current = p.id;
+    const px = bd.price * 1.006;
+    const cur = Number(m2Str) || 0;
+    if (px > 0 && cur * px > balance) {
+      const afford = Math.floor(balance / px);
+      if (afford >= minBuy) setM2Str(String(Math.min(afford, maxBuy)));
+    }
+  }, [balance, p.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const m2 = Math.max(0, Math.floor(Number(m2Str.replace(",", ".")) || 0));
   const { quote } = getActiveBuyQuote({ property: p, m2, budgetGross: 0, userId: userId ?? "global" });
   const tooSmall = m2 > 0 && m2 < minBuy;
@@ -101,6 +116,9 @@ export function PropertyDetail({
 
   return (
     <div className="t-fade-up" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16, minWidth: 0 }}>
+      {/* Konum: arsanın gerçek yeri */}
+      <LandThumb lat={p.latitude} lng={p.longitude} width={640} height={250} zoom={15.2} radius={18} />
+
       {/* Başlık */}
       <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -109,7 +127,7 @@ export function PropertyDetail({
             {p.zoning_status ? <Badge>{p.zoning_status}</Badge> : null}
             {p.land_type ? <Badge>{p.land_type}</Badge> : null}
           </div>
-          <h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, letterSpacing: -0.3 }}>{p.title}</h2>
+          <h2 className="t-display" style={{ margin: 0, fontSize: 27, fontWeight: 500, letterSpacing: -0.4, lineHeight: 1.12 }}>{p.title}</h2>
           <div style={{ marginTop: 3, fontSize: 13, color: "var(--t-text-2)" }}>
             {[p.neighborhood, p.district, p.city].filter(Boolean).join(", ")}
           </div>
@@ -139,52 +157,13 @@ export function PropertyDetail({
       <div>
         <Eyebrow>m² fiyatı</Eyebrow>
         <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginTop: 4, flexWrap: "wrap" }}>
-          <span className="t-num" style={{ fontSize: 34, fontWeight: 700, letterSpacing: -1 }}>
+          <span className="t-num t-display" style={{ fontSize: 40, fontWeight: 500, letterSpacing: -1 }}>
             ₺{fmtTRY(bd.price, 2)}
           </span>
           <Delta value={trend30} size={14} soft />
           <span style={{ fontSize: 12, color: "var(--t-text-3)" }}>bölge eğilimi · 30 gün</span>
         </div>
 
-        <div
-          style={{
-            marginTop: 14,
-            borderRadius: 18,
-            border: "1px solid var(--t-line)",
-            background: "var(--t-surface-2)",
-            padding: "14px 14px 10px",
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
-            <div style={{ fontSize: 14, fontWeight: 650 }}>Fiyat eğrisi</div>
-            <div style={{ fontSize: 11.5, color: "var(--t-text-3)" }}>arsa doldukça m² fiyatı</div>
-          </div>
-          <div style={{ marginTop: 10 }}>
-            <AreaChart
-              values={curveValues}
-              labels={curveLabels}
-              height={150}
-              color="var(--t-accent)"
-              markerIndex={nowIdx}
-              markerLabel="Şu an"
-              format={(v) => `₺${fmtTRY(v, 0)}`}
-            />
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--t-text-3)", marginTop: 4 }}>
-            <span>%0 dolu</span>
-            <span>%50</span>
-            <span>%100 dolu</span>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, marginTop: 12 }}>
-            <CurveStat label={`Şu an · %${(fill * 100).toFixed(1).replace(".", ",")}`} value={`₺${fmtTRY(bd.price)}`} />
-            <CurveStat label={fill < 0.5 ? "%50 dolarsa" : "Biraz daha dolarsa"} value={`₺${fmtTRY(at50)}`} delta={(at50 / bd.price - 1) * 100} />
-            <CurveStat label="Tamamen dolarsa" value={`₺${fmtTRY(atFull)}`} delta={(atFull / bd.price - 1) * 100} />
-          </div>
-          <div style={{ fontSize: 11.5, color: "var(--t-text-3)", marginTop: 10, lineHeight: 1.5 }}>
-            Eğri, sunucudaki fiyat formülünün aynısıdır: m² satıldıkça talep artar, fiyat yükselir. Gelecek için garanti değildir;
-            satışlar olmazsa fiyat yerinde kalır.
-          </div>
-        </div>
       </div>
 
       {/* Alım kutusu */}
@@ -249,7 +228,12 @@ export function PropertyDetail({
           </button>
         </div>
 
-        <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+        <div style={{ marginTop: 14 }}>
+          <div style={{ fontSize: 12, color: "var(--t-text-3)", marginBottom: 8 }}>Sizin parçanız</div>
+          <M2Tiles m2={m2} max={maxBuy} />
+        </div>
+
+        <div style={{ display: "flex", gap: 6, marginTop: 12, flexWrap: "wrap" }}>
           {quick.map((q) => (
             <Pill key={q} active={m2 === q} onClick={() => setM2Str(String(q))}>
               {fmtM2(q)}
@@ -279,6 +263,39 @@ export function PropertyDetail({
           </div>
         )}
 
+        {m2 > 0 && quote.totalCost > 0 ? (
+          <div
+            style={{
+              marginTop: 12,
+              borderRadius: 14,
+              border: "1px dashed color-mix(in srgb, var(--t-accent) 45%, transparent)",
+              background: "var(--t-accent-soft)",
+              padding: "10px 12px",
+            }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 650, color: "var(--t-accent)", marginBottom: 6 }}>Bu parçanın olası değeri</div>
+            {[
+              { label: fill < 0.5 ? "Arsa %50 dolarsa" : "Arsa biraz daha dolarsa", px: at50 },
+              { label: "Arsa tamamen dolarsa", px: atFull },
+            ].map((s) => {
+              const net = m2 * s.px * (1 - 0.01);
+              const gain = net - quote.totalCost;
+              return (
+                <div key={s.label} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5, padding: "3px 0" }}>
+                  <span style={{ color: "var(--t-text-2)" }}>{s.label}, satarsanız</span>
+                  <span className="t-num" style={{ fontWeight: 650 }}>
+                    ₺{fmtTRY(net)}{" "}
+                    <span style={{ color: gain >= 0 ? "var(--t-up)" : "var(--t-down)" }}>
+                      ({gain >= 0 ? "+" : "−"}₺{fmtTRY(Math.abs(gain))})
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
+            <div style={{ fontSize: 11, color: "var(--t-text-3)", marginTop: 4 }}>%1 satış ücreti düşülmüştür. Tahmindir, garanti değildir.</div>
+          </div>
+        ) : null}
+
         <Button full onClick={buy} disabled={!canBuy} style={{ marginTop: 14, height: 52, fontSize: 15 }}>
           {busy ? "İşleniyor…" : m2 > 0 ? `₺${fmtTRY(quote.totalCost)} öde ve al` : "Miktar girin"}
         </Button>
@@ -302,6 +319,46 @@ export function PropertyDetail({
         <div style={{ marginTop: 12, fontSize: 11.5, lineHeight: 1.55, color: "var(--t-text-3)" }}>
           Fiyat, onayladığınız anda sunucuda yeniden hesaplanır; ekrandakinden yüksek çıkarsa işlem yapılmaz ve
           bakiyenizden para çekilmez. Arsa değeri artabileceği gibi düşebilir de.
+        </div>
+      </div>
+
+      {/* Kazanç: fiyat eğrisi */}
+      <div
+        style={{
+              borderRadius: 18,
+          border: "1px solid var(--t-line)",
+          background: "var(--t-surface-2)",
+          padding: "14px 14px 10px",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+          <div style={{ fontSize: 14, fontWeight: 650 }}>Fiyat eğrisi</div>
+          <div style={{ fontSize: 11.5, color: "var(--t-text-3)" }}>arsa doldukça m² fiyatı</div>
+        </div>
+        <div style={{ marginTop: 10 }}>
+          <AreaChart
+            values={curveValues}
+            labels={curveLabels}
+            height={150}
+            color="var(--t-accent)"
+            markerIndex={nowIdx}
+            markerLabel="Şu an"
+            format={(v) => `₺${fmtTRY(v, 0)}`}
+          />
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--t-text-3)", marginTop: 4 }}>
+          <span>%0 dolu</span>
+          <span>%50</span>
+          <span>%100 dolu</span>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, marginTop: 12 }}>
+          <CurveStat label={`Şu an · %${(fill * 100).toFixed(1).replace(".", ",")}`} value={`₺${fmtTRY(bd.price)}`} />
+          <CurveStat label={fill < 0.5 ? "%50 dolarsa" : "Biraz daha dolarsa"} value={`₺${fmtTRY(at50)}`} delta={(at50 / bd.price - 1) * 100} />
+          <CurveStat label="Tamamen dolarsa" value={`₺${fmtTRY(atFull)}`} delta={(atFull / bd.price - 1) * 100} />
+        </div>
+        <div style={{ fontSize: 11.5, color: "var(--t-text-3)", marginTop: 10, lineHeight: 1.5 }}>
+          Eğri, sunucudaki fiyat formülünün aynısıdır: m² satıldıkça talep artar, fiyat yükselir. Gelecek için garanti değildir;
+          satışlar olmazsa fiyat yerinde kalır.
         </div>
       </div>
 

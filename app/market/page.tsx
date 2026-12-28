@@ -7,7 +7,8 @@ import type { PropertyRow } from "@/lib/terron/propertyRow";
 import { cityDemandMap, enrich, type Enriched } from "@/lib/ui/marketData";
 import { AppShell } from "../components/AppShell";
 import { PropertyDetail } from "../components/market/PropertyDetail";
-import { Card, Delta, Eyebrow, FillBar, fmtTRY, Monogram, Page, PageTitle, Pill, Skeleton } from "../components/ui/kit";
+import { LandThumb } from "../components/ui/brand";
+import { Card, Delta, Eyebrow, FillBar, fmtTRY, Page, PageTitle, Pill, Skeleton } from "../components/ui/kit";
 
 type SortKey = "one" | "yukselen" | "uygun" | "dolu";
 const SORTS: { key: SortKey; label: string }[] = [
@@ -110,7 +111,7 @@ export default function MarketPage() {
       <Page max={1240}>
         <PageTitle
           title="Market"
-          subtitle={loading ? "Arsalar yükleniyor…" : `${items.length} arsa · ${cities.length} il · fiyatlar m² başına`}
+          subtitle={loading ? "Arsalar yükleniyor…" : `${items.length} arsa · ${cities.length} il · ortalama ₺${fmtTRY(avgPrice)}/m² · toplam ${new Intl.NumberFormat("tr-TR").format(Math.round(totalSoldM2))} m² satıldı`}
           right={
             <div
               style={{
@@ -138,33 +139,6 @@ export default function MarketPage() {
             </div>
           }
         />
-
-        {/* Özet kartları */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12, marginBottom: 18 }}>
-          <Card padding={16}>
-            <Eyebrow>Bölge eğilimi · 30 gün</Eyebrow>
-            <div className="t-num" style={{ fontSize: 24, fontWeight: 700, marginTop: 8, color: Math.abs(index30) < 0.05 ? "var(--t-text)" : index30 > 0 ? "var(--t-up)" : "var(--t-down)" }}>
-              {loading ? "—" : `${Math.abs(index30) < 0.05 ? "" : index30 > 0 ? "+" : "−"}%${Math.abs(index30).toFixed(1).replace(".", ",")}`}
-            </div>
-            <div style={{ marginTop: 2, fontSize: 12.5, color: "var(--t-text-3)" }}>
-              İlanların ortalaması · toplam {new Intl.NumberFormat("tr-TR").format(Math.round(totalSoldM2))} m² satıldı
-            </div>
-          </Card>
-          <Card padding={16}>
-            <Eyebrow>Ortalama m² fiyatı</Eyebrow>
-            <div className="t-num" style={{ fontSize: 24, fontWeight: 700, marginTop: 8 }}>
-              {loading ? "—" : `₺${fmtTRY(avgPrice)}`}
-            </div>
-            <div style={{ fontSize: 12.5, color: "var(--t-text-3)", marginTop: 2 }}>Tüm aktif ilanlar</div>
-          </Card>
-          <Card padding={16}>
-            <Eyebrow>En çok talep gören il</Eyebrow>
-            <div style={{ fontSize: 24, fontWeight: 700, marginTop: 8 }}>{topCity?.[0] ?? "—"}</div>
-            <div style={{ fontSize: 12.5, color: "var(--t-text-3)", marginTop: 2 }}>
-              {topCity ? `Ortalama doluluk %${(topCity[1] * 100).toFixed(1).replace(".", ",")}` : "Henüz satış yok"}
-            </div>
-          </Card>
-        </div>
 
         {/* Filtreler */}
         <div className="t-scroll" style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8 }}>
@@ -260,9 +234,11 @@ export default function MarketPage() {
                     }}
                   >
                     <span style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-                      <Monogram text={e.p.city || e.p.title} size={40} />
+                      <span style={{ width: 86, flexShrink: 0 }}>
+                        <LandThumb lat={e.p.latitude} lng={e.p.longitude} width={172} height={120} zoom={14.2} radius={11} />
+                      </span>
                       <span style={{ minWidth: 0 }}>
-                        <span style={{ display: "block", fontSize: 14, fontWeight: 650, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        <span style={{ display: "block", fontSize: 15, fontWeight: 650, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                           {e.p.title}
                         </span>
                         <span style={{ display: "block", fontSize: 12, color: "var(--t-text-3)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>

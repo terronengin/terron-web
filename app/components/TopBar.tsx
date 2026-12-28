@@ -6,6 +6,7 @@ import { supabase } from "../../lib/supabaseClient";
 import { ensureAndLoadWallet, formatTRY, WALLET_CHANGED_EVENT } from "../../lib/wallet";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { WalletModal } from "./WalletModal";
+import { TerronLogo } from "./ui/brand";
 
 export function TopBar() {
   const pathname = usePathname();
@@ -72,17 +73,13 @@ export function TopBar() {
         backdropFilter: "blur(12px)",
       }}
     >
-      <div
-        style={{
-          fontSize: 16,
-          fontWeight: 700,
-          letterSpacing: 0.5,
-          color: "var(--t-text)",
-          flexShrink: 0,
-        }}
+      <button
+        onClick={() => router.push("/dashboard")}
+        aria-label="Terron ana sayfa"
+        style={{ all: "unset", cursor: "pointer", flexShrink: 0, display: "flex" }}
       >
-        Terron<span style={{ color: "var(--t-accent)" }}>.</span>
-      </div>
+        <TerronLogo size={20} wordSize={19} />
+      </button>
 
       <div style={{ flex: 1 }} />
 
