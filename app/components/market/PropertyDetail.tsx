@@ -1,0 +1,382 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import type { PropertyRow } from "@/lib/terron/propertyRow";
+import { executePropertyBuy, getActiveBuyQuote } from "@/lib/buyFlow";
+import { invalidatePropertiesCache } from "@/lib/propertiesCache";
+import { ensureAndLoadWallet, WALLET_CHANGED_EVENT } from "@/lib/wallet";
+import { availableM2, priceBreakdown, priceSeries, soldRatio } from "@/lib/ui/marketData";
+import { AreaChart, Badge, Button, Delta, Divider, Eyebrow, FillBar, fmtM2, fmtTRY, ParcelGrid, Pill, Row } from "../ui/kit";
+
+const PERIODS = [
+  { key: "1h", label: "1H", days: 7 },
+  { key: "1a", label: "1A", days: 30 },
+  { key: "3a", label: "3A", days: 90 },
+  { key: "1y", label: "1Y", days: 365 },
+] as const;
+
+function dayLabel(daysAgo: number) {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+}
+
+export function PropertyDetail({
+  property,
+  regionDemand,
+  userId,
+  onBought,
+  onClose,
+}: {
+  property: PropertyRow;
+  regionDemand: number;
+  userId: string | null;
+  onBought: (propertyId: string, m2: number) => void;
+  onClose?: () => void;
+}) {
+  const p = property;
+  const [days, setDays] = useState<number>(90);
+  const [m2Str, setM2Str] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [balance, setBalance] = useState<number | null>(null);
+  const [showWhy, setShowWhy] = useState(false);
+
+  const minBuy = Math.max(1, Number(p.min_buy_m2 ?? 1));
+  const avail = availableM2(p);
+  const maxBuy = Math.min(avail, Number(p.max_buy_m2 ?? avail) || avail);
+
+  useEffect(() => {
+    setM2Str(String(Math.min(Math.max(minBuy, 10), Math.max(minBuy, maxBuy))));
+    setMsg(null);
+    setShowWhy(false);
+  }, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => ensureAndLoadWallet().then((v) => alive && setBalance(v));
+    load();
+    window.addEventListener(WALLET_CHANGED_EVENT, load);
+    return () => {
+      alive = false;
+      window.removeEventListener(WALLET_CHANGED_EVENT, load);
+    };
+  }, []);
+
+  const series = useMemo(() => priceSeries(p, regionDemand, days), [p, regionDemand, days]);
+  const labels = useMemo(() => series.map((_, i) => dayLabel(series.length - 1 - i)), [series]);
+  const periodPct = series.length > 1 ? (series[series.length - 1]! / series[0]! - 1) * 100 : 0;
+  const bd = useMemo(() => priceBreakdown(p), [p]);
+  const fill = soldRatio(p);
+
+  const m2 = Math.max(0, Math.floor(Number(m2Str.replace(",", ".")) || 0));
+  const { quote } = getActiveBuyQuote({ property: p, m2, budgetGross: 0, userId: userId ?? "global" });
+  const tooSmall = m2 > 0 && m2 < minBuy;
+  const tooBig = m2 > maxBuy;
+  const noFunds = balance != null && quote.totalCost > balance;
+  const canBuy = m2 > 0 && !tooSmall && !tooBig && !noFunds && !busy && quote.totalCost > 0;
+  const verified = Boolean(p.is_verified) || p.listing_status === "approved";
+
+  async function buy() {
+    setBusy(true);
+    setMsg(null);
+    const r = await executePropertyBuy({ property: p, m2, budgetGross: 0, userId: userId ?? "global" });
+    setBusy(false);
+    if (r.ok) {
+      setMsg({ ok: true, text: `${fmtM2(r.m2)} portföyünüze eklendi. Ödenen: ₺${fmtTRY(r.totalPaid)}` });
+      invalidatePropertiesCache();
+      onBought(p.id, r.m2);
+    } else {
+      setMsg({ ok: false, text: r.error });
+    }
+  }
+
+  const quick = [minBuy, 10, 50, 100, 250].filter((v, i, a) => v >= minBuy && v <= maxBuy && a.indexOf(v) === i).slice(0, 4);
+
+  return (
+    <div className="t-fade-up" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16, minWidth: 0 }}>
+      {/* Başlık */}
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+            {verified ? <Badge tone="good">✓ İlan incelendi</Badge> : <Badge tone="neutral">İnceleme bekliyor</Badge>}
+            {p.zoning_status ? <Badge>{p.zoning_status}</Badge> : null}
+            {p.land_type ? <Badge>{p.land_type}</Badge> : null}
+          </div>
+          <h2 style={{ margin: 0, fontSize: 21, fontWeight: 700, letterSpacing: -0.3 }}>{p.title}</h2>
+          <div style={{ marginTop: 3, fontSize: 13, color: "var(--t-text-2)" }}>
+            {[p.neighborhood, p.district, p.city].filter(Boolean).join(", ")}
+          </div>
+        </div>
+        {onClose ? (
+          <button
+            onClick={onClose}
+            aria-label="Kapat"
+            className="t-press"
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 12,
+              border: "1px solid var(--t-line-2)",
+              background: "var(--t-surface-2)",
+              color: "var(--t-text-2)",
+              cursor: "pointer",
+              fontSize: 16,
+            }}
+          >
+            ✕
+          </button>
+        ) : null}
+      </div>
+
+      {/* Fiyat + grafik */}
+      <div>
+        <Eyebrow>m² fiyatı</Eyebrow>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginTop: 4, flexWrap: "wrap" }}>
+          <span className="t-num" style={{ fontSize: 34, fontWeight: 700, letterSpacing: -1 }}>
+            ₺{fmtTRY(bd.price, 2)}
+          </span>
+          <Delta value={periodPct} size={14} soft />
+          <span style={{ fontSize: 12, color: "var(--t-text-3)" }}>son {PERIODS.find((x) => x.days === days)?.label}</span>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <AreaChart values={series} labels={labels} height={170} format={(v) => `₺${fmtTRY(v, 2)}`} />
+        </div>
+        <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+          {PERIODS.map((x) => (
+            <Pill key={x.key} active={days === x.days} onClick={() => setDays(x.days)}>
+              {x.label}
+            </Pill>
+          ))}
+        </div>
+      </div>
+
+      {/* Alım kutusu */}
+      <div
+        style={{
+          borderRadius: 18,
+          border: "1px solid var(--t-line-2)",
+          background: "var(--t-surface-2)",
+          padding: 16,
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>m² satın al</div>
+          <div className="t-num" style={{ fontSize: 12, color: "var(--t-text-3)" }}>
+            Bakiye: {balance == null ? "—" : `₺${fmtTRY(balance)}`}
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
+          <button
+            className="t-press"
+            onClick={() => setM2Str(String(Math.max(minBuy, m2 - 1)))}
+            style={stepBtn}
+            aria-label="Azalt"
+          >
+            −
+          </button>
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              display: "flex",
+              alignItems: "center",
+              height: 52,
+              borderRadius: 14,
+              border: `1px solid ${tooSmall || tooBig ? "var(--t-down)" : "var(--t-line-2)"}`,
+              background: "var(--t-surface)",
+              padding: "0 14px",
+            }}
+          >
+            <input
+              inputMode="numeric"
+              value={m2Str}
+              onChange={(e) => setM2Str(e.target.value.replace(/[^\d]/g, ""))}
+              aria-label="Alınacak m²"
+              className="t-num"
+              style={{
+                flex: 1,
+                minWidth: 0,
+                border: "none",
+                outline: "none",
+                background: "transparent",
+                color: "var(--t-text)",
+                fontSize: 22,
+                fontWeight: 700,
+              }}
+            />
+            <span style={{ fontSize: 14, color: "var(--t-text-3)", fontWeight: 600 }}>m²</span>
+          </div>
+          <button className="t-press" onClick={() => setM2Str(String(Math.min(maxBuy, m2 + 1)))} style={stepBtn} aria-label="Artır">
+            +
+          </button>
+        </div>
+
+        <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+          {quick.map((q) => (
+            <Pill key={q} active={m2 === q} onClick={() => setM2Str(String(q))}>
+              {fmtM2(q)}
+            </Pill>
+          ))}
+        </div>
+
+        <div style={{ marginTop: 12 }}>
+          <Row label={`Arsa bedeli (${fmtM2(m2)} × ₺${fmtTRY(quote.salePricePerM2, 2)})`} value={`₺${fmtTRY(quote.grossAssetValue)}`} />
+          <Row label={`İşlem ücreti (%${(quote.buyFeeRate * 100).toFixed(1).replace(".", ",")})`} value={`₺${fmtTRY(quote.buyFee)}`} />
+          <Divider style={{ margin: "4px 0" }} />
+          <Row label="Toplam ödenecek" value={`₺${fmtTRY(quote.totalCost)}`} strong />
+          {quote.shareOfParcel > 0 ? (
+            <div style={{ fontSize: 12, color: "var(--t-text-3)", marginTop: 2 }}>
+              Arsanın %{(quote.shareOfParcel * 100).toFixed(2).replace(".", ",")}’ine sahip olursunuz.
+            </div>
+          ) : null}
+        </div>
+
+        {(tooSmall || tooBig || noFunds) && (
+          <div style={{ marginTop: 10, fontSize: 12.5, color: "var(--t-down)" }}>
+            {tooSmall
+              ? `En az ${fmtM2(minBuy)} alabilirsiniz.`
+              : tooBig
+                ? `Tek seferde en fazla ${fmtM2(maxBuy)} alabilirsiniz.`
+                : "Bakiyeniz bu alım için yeterli değil."}
+          </div>
+        )}
+
+        <Button full onClick={buy} disabled={!canBuy} style={{ marginTop: 14, height: 52, fontSize: 15 }}>
+          {busy ? "İşleniyor…" : m2 > 0 ? `₺${fmtTRY(quote.totalCost)} öde ve al` : "Miktar girin"}
+        </Button>
+
+        {msg && (
+          <div
+            role="status"
+            style={{
+              marginTop: 10,
+              padding: "10px 12px",
+              borderRadius: 12,
+              fontSize: 13,
+              background: msg.ok ? "var(--t-up-soft)" : "var(--t-down-soft)",
+              color: msg.ok ? "var(--t-up)" : "var(--t-down)",
+            }}
+          >
+            {msg.text}
+          </div>
+        )}
+
+        <div style={{ marginTop: 12, fontSize: 11.5, lineHeight: 1.55, color: "var(--t-text-3)" }}>
+          Fiyat, onayladığınız anda sunucuda yeniden hesaplanır; ekrandakinden yüksek çıkarsa işlem yapılmaz ve
+          bakiyenizden para çekilmez. Arsa değeri artabileceği gibi düşebilir de.
+        </div>
+      </div>
+
+      {/* Parsel doluluğu */}
+      <div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10 }}>
+          <Eyebrow>Parsel doluluğu</Eyebrow>
+          <span className="t-num" style={{ fontSize: 12.5, color: "var(--t-text-2)" }}>
+            %{(fill * 100).toFixed(1).replace(".", ",")} satıldı
+          </span>
+        </div>
+        <ParcelGrid ratio={fill} cols={30} rows={6} cell={8} gap={3} />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginTop: 12 }}>
+          <MiniStat label="Toplam" value={fmtM2(Number(p.total_area_m2 ?? 0))} />
+          <MiniStat label="Satılan" value={fmtM2(Number(p.sold_m2 ?? 0))} />
+          <MiniStat label="Kalan" value={fmtM2(avail)} />
+        </div>
+      </div>
+
+      {/* Fiyat nasıl oluşuyor */}
+      <div style={{ borderRadius: 18, border: "1px solid var(--t-line)", padding: 16 }}>
+        <button
+          onClick={() => setShowWhy((v) => !v)}
+          className="t-focus"
+          style={{
+            all: "unset",
+            cursor: "pointer",
+            display: "flex",
+            width: "100%",
+            justifyContent: "space-between",
+            alignItems: "center",
+            fontSize: 14.5,
+            fontWeight: 700,
+          }}
+        >
+          Bu fiyat nasıl oluşuyor?
+          <span style={{ color: "var(--t-text-3)", fontSize: 13, transform: showWhy ? "rotate(180deg)" : "none", transition: "transform .2s" }}>⌄</span>
+        </button>
+        <div style={{ fontSize: 12.5, color: "var(--t-text-2)", marginTop: 6, lineHeight: 1.55 }}>
+          Herkes aynı fiyatı görür. Fiyatı Terron’un sunucusu, aşağıdaki üç etkene göre hesaplar.
+        </div>
+        {showWhy && (
+          <div className="t-fade-up" style={{ marginTop: 12, display: "grid", gap: 12 }}>
+            {bd.factors.map((f) => (
+              <div key={f.key}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 6 }}>
+                  <span>
+                    {f.label} <span style={{ color: "var(--t-text-3)" }}>· ağırlık %{Math.round(f.weight * 100)}</span>
+                  </span>
+                  <span className="t-num" style={{ fontWeight: 650 }}>
+                    {Math.round(f.value * 100)}/100
+                  </span>
+                </div>
+                <FillBar ratio={f.value} />
+                <div style={{ fontSize: 11.5, color: "var(--t-text-3)", marginTop: 4 }}>{f.hint}</div>
+              </div>
+            ))}
+            <Divider />
+            <Row label="Değerleme (baz m² fiyatı)" value={`₺${fmtTRY(bd.base, 2)}`} />
+            <Row label="Talep etkisi" value={`+%${bd.premiumPct.toFixed(1).replace(".", ",")}`} />
+            {bd.penaltyPct > 0 ? <Row label="Düşük talep indirimi" value={`−%${bd.penaltyPct.toFixed(1).replace(".", ",")}`} /> : null}
+            <Row label="Güncel m² fiyatı" value={`₺${fmtTRY(bd.price, 2)}`} strong />
+            <div style={{ fontSize: 11.5, color: "var(--t-text-3)", lineHeight: 1.5 }}>
+              Satış fiyatı, sattığınız m² arsaya geri döndükten sonraki duruma göre hesaplanır. Böylece kimse kendi
+              alımının yarattığı fiyat artışından anında kâr edemez.
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Arsa bilgileri */}
+      <div style={{ borderRadius: 18, border: "1px solid var(--t-line)", padding: "8px 16px" }}>
+        <Row label="Ada / Parsel" value={[p.ada_no, p.parcel_no].filter(Boolean).join(" / ") || "—"} />
+        <Divider />
+        <Row label="İmar durumu" value={p.zoning_status || "—"} />
+        <Divider />
+        <Row label="En az alım" value={fmtM2(minBuy)} />
+        <Divider />
+        <Row label="Arsa sahibi" value={p.owner_display_name || "Doğrulanmış sahip"} />
+      </div>
+
+      {(p.summary_line || p.around_text || p.ai_summary) && (
+        <div style={{ fontSize: 13, lineHeight: 1.65, color: "var(--t-text-2)" }}>
+          <Eyebrow style={{ marginBottom: 6 }}>Çevre ve özet</Eyebrow>
+          {p.summary_line || p.ai_summary || p.around_text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={{ borderRadius: 14, background: "var(--t-surface-2)", border: "1px solid var(--t-line)", padding: "10px 12px" }}>
+      <div style={{ fontSize: 11, color: "var(--t-text-3)" }}>{label}</div>
+      <div className="t-num" style={{ fontSize: 14, fontWeight: 650, marginTop: 2 }}>
+        {value}
+      </div>
+    </div>
+  );
+}
+
+const stepBtn: React.CSSProperties = {
+  width: 52,
+  height: 52,
+  borderRadius: 14,
+  border: "1px solid var(--t-line-2)",
+  background: "var(--t-surface)",
+  color: "var(--t-text)",
+  fontSize: 22,
+  fontWeight: 500,
+  cursor: "pointer",
+  flexShrink: 0,
+};

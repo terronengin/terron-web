@@ -1,28 +1,100 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* =========================================================================
+   TERRON TASARIM SİSTEMİ
+   Üç tema: gece (varsayılan, koyu + şampanya altını), fildisi (açık), zumrut (koyu yeşil).
+   Yeni bileşenler yalnızca bu değişkenleri kullanır; tema değişince her şey birlikte değişir.
+   ========================================================================= */
+:root,
+[data-tema="gece"] {
+  --t-bg: #07090e;
+  --t-bg-2: #0b0e15;
+  --t-surface: #10141d;
+  --t-surface-2: #161b26;
+  --t-surface-3: #1d2330;
+  --t-line: rgba(255, 255, 255, 0.07);
+  --t-line-2: rgba(255, 255, 255, 0.12);
+  --t-text: #f3f0e8;
+  --t-text-2: rgba(243, 240, 232, 0.64);
+  --t-text-3: rgba(243, 240, 232, 0.42);
+  --t-accent: #e3c377;
+  --t-accent-2: #b8913f;
+  --t-accent-soft: rgba(227, 195, 119, 0.12);
+  --t-accent-ink: #15110a;
+  --t-up: #3ddc97;
+  --t-up-soft: rgba(61, 220, 151, 0.12);
+  --t-down: #ff7a7a;
+  --t-down-soft: rgba(255, 122, 122, 0.12);
+  --t-info: #8fb4ff;
+  --t-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 18px 40px rgba(0, 0, 0, 0.35);
+  --t-glow: radial-gradient(1200px 500px at 15% -10%, rgba(227, 195, 119, 0.07), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(110, 140, 255, 0.06), transparent 55%);
+  color-scheme: dark;
+}
+
+[data-tema="fildisi"] {
+  --t-bg: #f5f2ea;
+  --t-bg-2: #efebe1;
+  --t-surface: #ffffff;
+  --t-surface-2: #f8f6f0;
+  --t-surface-3: #efece4;
+  --t-line: rgba(20, 23, 31, 0.08);
+  --t-line-2: rgba(20, 23, 31, 0.14);
+  --t-text: #15181f;
+  --t-text-2: rgba(21, 24, 31, 0.64);
+  --t-text-3: rgba(21, 24, 31, 0.44);
+  --t-accent: #1f5a49;
+  --t-accent-2: #a98436;
+  --t-accent-soft: rgba(31, 90, 73, 0.09);
+  --t-accent-ink: #ffffff;
+  --t-up: #11885a;
+  --t-up-soft: rgba(17, 136, 90, 0.1);
+  --t-down: #c2413a;
+  --t-down-soft: rgba(194, 65, 58, 0.09);
+  --t-info: #2f5fd0;
+  --t-shadow: 0 1px 2px rgba(20, 23, 31, 0.04), 0 12px 32px rgba(20, 23, 31, 0.07);
+  --t-glow: radial-gradient(1200px 500px at 15% -10%, rgba(169, 132, 54, 0.1), transparent 60%);
+  color-scheme: light;
+}
+
+[data-tema="zumrut"] {
+  --t-bg: #04100d;
+  --t-bg-2: #071612;
+  --t-surface: #0b1d18;
+  --t-surface-2: #10261f;
+  --t-surface-3: #163028;
+  --t-line: rgba(220, 255, 240, 0.07);
+  --t-line-2: rgba(220, 255, 240, 0.13);
+  --t-text: #ecf4ef;
+  --t-text-2: rgba(236, 244, 239, 0.64);
+  --t-text-3: rgba(236, 244, 239, 0.42);
+  --t-accent: #d9b96d;
+  --t-accent-2: #a88a3e;
+  --t-accent-soft: rgba(217, 185, 109, 0.13);
+  --t-accent-ink: #0d1511;
+  --t-up: #5ce3a5;
+  --t-up-soft: rgba(92, 227, 165, 0.12);
+  --t-down: #ff8f7a;
+  --t-down-soft: rgba(255, 143, 122, 0.12);
+  --t-info: #8fd0ff;
+  --t-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 18px 40px rgba(0, 0, 0, 0.4);
+  --t-glow: radial-gradient(1200px 520px at 10% -10%, rgba(92, 227, 165, 0.08), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(217, 185, 109, 0.07), transparent 55%);
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-background: var(--t-bg);
+  --color-foreground: var(--t-text);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-html, body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+html,
+body {
+  background: var(--t-bg);
+  color: var(--t-text);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
@@ -36,4 +108,70 @@ textarea,
   -webkit-user-select: text;
   user-select: text;
   -webkit-touch-callout: default;
+}
+
+/* ---------- Ortak yardımcı sınıflar ---------- */
+.t-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.t-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--t-line-2) transparent;
+}
+
+.t-press {
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+.t-press:active {
+  transform: scale(0.985);
+}
+
+.t-row-hover {
+  transition: background-color 0.15s ease;
+}
+.t-row-hover:hover {
+  background: var(--t-surface-2);
+}
+
+.t-focus:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 2px;
+}
+
+@keyframes t-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.t-fade-up {
+  animation: t-fade-up 0.35s ease both;
+}
+
+@keyframes t-shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+.t-skeleton {
+  background: linear-gradient(90deg, var(--t-surface-2) 0px, var(--t-surface-3) 120px, var(--t-surface-2) 240px);
+  background-size: 800px 100%;
+  animation: t-shimmer 1.4s linear infinite;
+  border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-fade-up,
+  .t-skeleton {
+    animation: none;
+  }
 }

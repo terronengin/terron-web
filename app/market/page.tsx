@@ -1,469 +1,341 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { CandlestickChart } from "@/app/components/CandlestickChart";
-import { CHART_PERIODS, computeCandles } from "@/lib/candlestick";
-import { getCachedProperties, invalidatePropertiesCache } from "@/lib/propertiesCache";
-import { getDailyChangePct } from "@/lib/priceTrend";
-import { getTerronSalePricePerM2 } from "@/lib/propertySalePrice";
-import { getActiveBuyQuote, executePropertyBuy } from "@/lib/buyFlow";
+import { getCachedProperties } from "@/lib/propertiesCache";
 import { supabase } from "@/lib/supabaseClient";
 import type { PropertyRow } from "@/lib/terron/propertyRow";
+import { cityDemandMap, enrich, type Enriched } from "@/lib/ui/marketData";
 import { AppShell } from "../components/AppShell";
-import { PropertyDetailPanel } from "../components/PropertyDetailPanel";
+import { PropertyDetail } from "../components/market/PropertyDetail";
+import { Card, Delta, Eyebrow, FillBar, fmtTRY, Monogram, Page, PageTitle, Pill, Skeleton, Sparkline } from "../components/ui/kit";
 
-function formatPct(n: number) {
-  const s = n >= 0 ? "+" : "";
-  return `${s}${n.toFixed(2)}%`;
+type SortKey = "one" | "yukselen" | "uygun" | "dolu";
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: "one", label: "Öne çıkan" },
+  { key: "yukselen", label: "En çok yükselen" },
+  { key: "uygun", label: "Uygun m²" },
+  { key: "dolu", label: "En çok talep" },
+];
+
+function useIsWide(min = 980) {
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    const mq = window.matchMedia(`(min-width: ${min}px)`);
+    const on = () => setWide(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [min]);
+  return wide;
 }
-
-function PctBadge({ value, size = 12.5 }: { value: number; size?: number }) {
-  const positive = value >= 0;
-  return (
-    <span
-      style={{ color: positive ? "#86efac" : "#fca5a5", fontWeight: 800, fontSize: size, fontVariantNumeric: "tabular-nums" }}
-    >
-      {formatPct(value)}
-    </span>
-  );
-}
-
-function formatTRY(n: number) {
-  return new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(Math.round(n));
-}
-
-function initialOf(s: string) {
-  return (s?.trim()?.[0] ?? "A").toUpperCase();
-}
-
-/** Başlıktan deterministik, sakin bir amblem rengi. */
-function emblemColor(seed: string): string {
-  const palette = ["#0EA5E9", "#8B5CF6", "#F59E0B", "#10B981", "#EC4899", "#6366F1"];
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  return palette[h % palette.length]!;
-}
-
-const row: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 10,
-  padding: "12px 4px",
-  width: "100%",
-  textAlign: "left",
-  cursor: "pointer",
-  color: "white",
-  background: "transparent",
-  border: "none",
-};
-
-const selectStyle: React.CSSProperties = {
-  height: 38,
-  borderRadius: 12,
-  background: "rgba(12,20,38,0.92)",
-  border: "1px solid rgba(255,255,255,0.12)",
-  color: "white",
-  fontSize: 12,
-  padding: "0 8px",
-};
 
 export default function MarketPage() {
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<PropertyRow[]>([]);
-  const [search, setSearch] = useState("");
+  const [q, setQ] = useState("");
   const [city, setCity] = useState("");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [periodDays, setPeriodDays] = useState<number>(90);
-
+  const [sort, setSort] = useState<SortKey>("one");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
-  const [buyOpenId, setBuyOpenId] = useState<string | null>(null);
-  const [buyM2Str, setBuyM2Str] = useState("");
-  const [buyLoading, setBuyLoading] = useState(false);
-  const [buyMsg, setBuyMsg] = useState<{ text: string; isError: boolean } | null>(null);
+  const wide = useIsWide(960);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      try {
-        const rows = await getCachedProperties();
-        if (!cancelled) setItems(rows);
-      } catch (e) {
-        console.warn("[market] fetch failed:", e);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
+    let off = false;
+    getCachedProperties()
+      .then((rows) => !off && setItems(rows))
+      .finally(() => !off && setLoading(false));
+    supabase.auth.getUser().then(({ data }) => !off && setUserId(data.user?.id ?? null));
     return () => {
-      cancelled = true;
+      off = true;
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    supabase.auth.getUser().then(({ data }) => {
-      if (!cancelled) setUserId(data.user?.id ?? null);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const enriched = useMemo(() => enrich(items), [items]);
+  const demand = useMemo(() => cityDemandMap(items), [items]);
 
   const cities = useMemo(() => {
-    const set = new Set<string>();
-    for (const it of items) if (it.city) set.add(it.city);
-    return Array.from(set).sort((a, b) => a.localeCompare(b, "tr"));
+    const m = new Map<string, number>();
+    for (const it of items) if (it.city) m.set(it.city, (m.get(it.city) ?? 0) + 1);
+    return Array.from(m.entries()).sort((a, b) => b[1] - a[1]);
   }, [items]);
 
-  /** İl bazında ortalama alım yoğunluğu (satılan/toplam m²) — bölgede alım çoksa trend buna göre güçlensin. */
-  const cityDemand = useMemo(() => {
-    const sums = new Map<string, { sum: number; n: number }>();
-    for (const it of items) {
-      const total = Number(it.total_area_m2 ?? 0);
-      if (total <= 0) continue;
-      const ratio = Math.max(0, Math.min(1, Number(it.sold_m2 ?? 0) / total));
-      const key = it.city ?? "";
-      const cur = sums.get(key) ?? { sum: 0, n: 0 };
-      cur.sum += ratio;
-      cur.n += 1;
-      sums.set(key, cur);
-    }
-    const out = new Map<string, number>();
-    for (const [k, v] of sums) out.set(k, v.n > 0 ? v.sum / v.n : 0);
-    return out;
-  }, [items]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return items.filter((it) => {
-      if (city && it.city !== city) return false;
-      if (!q) return true;
-      const hay = `${it.title} ${it.city} ${it.district ?? ""} ${it.neighborhood ?? ""}`.toLowerCase();
-      return hay.includes(q);
+  const list = useMemo(() => {
+    const s = q.trim().toLocaleLowerCase("tr-TR");
+    const out = enriched.filter((e) => {
+      if (city && e.p.city !== city) return false;
+      if (!s) return true;
+      return `${e.p.title} ${e.p.city} ${e.p.district ?? ""} ${e.p.neighborhood ?? ""}`.toLocaleLowerCase("tr-TR").includes(s);
     });
-  }, [items, search, city]);
+    const by: Record<SortKey, (a: Enriched, b: Enriched) => number> = {
+      one: (a, b) => b.demand * 2 + b.change30 / 10 - (a.demand * 2 + a.change30 / 10),
+      yukselen: (a, b) => b.change30 - a.change30,
+      uygun: (a, b) => a.price - b.price,
+      dolu: (a, b) => b.fill - a.fill,
+    };
+    return out.sort(by[sort]);
+  }, [enriched, q, city, sort]);
+
+  // Geniş ekranda ilk ilan otomatik seçili olsun — sağ panel boş kalmasın.
+  useEffect(() => {
+    if (wide && !selectedId && list.length > 0) setSelectedId(list[0]!.p.id);
+  }, [wide, selectedId, list]);
+
+  const selected = enriched.find((e) => e.p.id === selectedId) ?? null;
+
+  // Özet: tüm arsaların ortalama serisi = "Terron Arsa Endeksi"
+  const indexSeries = useMemo(() => {
+    if (enriched.length === 0) return [];
+    const n = Math.min(...enriched.map((e) => e.series.length));
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      for (const e of enriched) s += e.series[e.series.length - n + i]! / e.series[e.series.length - 1]!;
+      out.push((s / enriched.length) * 100);
+    }
+    return out;
+  }, [enriched]);
+  const index30 = indexSeries.length > 31 ? (indexSeries[indexSeries.length - 1]! / indexSeries[indexSeries.length - 31]! - 1) * 100 : 0;
+  const avgPrice = enriched.length ? enriched.reduce((s, e) => s + e.price, 0) / enriched.length : 0;
+  const topCity = useMemo(() => {
+    let best: [string, number] | null = null;
+    for (const [c, v] of demand) if (c && (!best || v > best[1])) best = [c, v];
+    return best;
+  }, [demand]);
+
+  function onBought(id: string, m2: number) {
+    setItems((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        const total = Number(p.total_area_m2 ?? 0);
+        const avail = p.available_m2 != null ? Number(p.available_m2) : total;
+        return { ...p, available_m2: Math.max(0, avail - m2), sold_m2: Number(p.sold_m2 ?? 0) + m2 };
+      })
+    );
+  }
+
+  const cols = wide ? "minmax(0,1fr) 96px 92px" : "minmax(0,1fr) 92px";
 
   return (
     <AppShell>
-      <div style={{ position: "absolute", inset: 0, overflowY: "auto", background: "rgba(12,20,38,0.92)", color: "white" }}>
-        <div style={{ maxWidth: 720, margin: "0 auto", padding: "14px 16px 40px" }}>
-          <h1 style={{ margin: "0 0 12px", fontSize: 20, fontWeight: 800 }}>Market</h1>
-
-          <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Ara... (başlık, il, ilçe)"
+      <Page max={1240}>
+        <PageTitle
+          title="Market"
+          subtitle={loading ? "Arsalar yükleniyor…" : `${items.length} arsa · ${cities.length} il · fiyatlar m² başına`}
+          right={
+            <div
               style={{
-                flex: 1,
-                height: 38,
-                borderRadius: 12,
-                background: "rgba(12,20,38,0.92)",
-                border: "1px solid rgba(255,255,255,0.12)",
-                color: "white",
-                padding: "0 12px",
-                fontSize: 13,
-                outline: "none",
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                height: 42,
+                minWidth: 260,
+                padding: "0 14px",
+                borderRadius: 14,
+                border: "1px solid var(--t-line-2)",
+                background: "var(--t-surface)",
               }}
-            />
-            <select value={city} onChange={(e) => setCity(e.target.value)} style={{ ...selectStyle, minWidth: 120 }}>
-              <option value="">Tüm iller</option>
-              {cities.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              padding: "8px 4px",
-              fontSize: 10.5,
-              fontWeight: 700,
-              color: "rgba(255,255,255,0.45)",
-              letterSpacing: 0.3,
-              borderBottom: "1px solid rgba(255,255,255,0.08)",
-            }}
-          >
-            <span>ARSA</span>
-            <span style={{ display: "flex", gap: 24 }}>
-              <span>24S DEĞİŞİM</span>
-              <span>FİYAT</span>
-            </span>
-          </div>
-
-          {loading ? (
-            <div style={{ fontSize: 14, opacity: 0.6, padding: 20, textAlign: "center" }}>Yükleniyor…</div>
-          ) : filtered.length === 0 ? (
-            <div style={{ fontSize: 14, opacity: 0.6, padding: 20, textAlign: "center" }}>
-              Aramanızla eşleşen ilan bulunamadı.
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+                <circle cx="11" cy="11" r="7" stroke="var(--t-text-3)" strokeWidth="2" />
+                <path d="m20 20-3.5-3.5" stroke="var(--t-text-3)" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Arsa, il veya ilçe ara"
+                style={{ flex: 1, border: "none", outline: "none", background: "transparent", color: "var(--t-text)", fontSize: 14 }}
+              />
             </div>
-          ) : (
-            <div>
-              {filtered.slice(0, 200).map((it) => {
-                const px = getTerronSalePricePerM2(it, "market");
-                const regionDemand = cityDemand.get(it.city ?? "") ?? 0;
-                const dailyPct = getDailyChangePct(it, "market", regionDemand);
-                const isExpanded = expandedId === it.id;
-                const candles = isExpanded ? computeCandles(it, "market", periodDays, regionDemand) : [];
-                const periodPct =
-                  candles.length > 1 ? ((candles[candles.length - 1]!.close - candles[0]!.open) / candles[0]!.open) * 100 : 0;
+          }
+        />
 
-                return (
-                  <div key={it.id} style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-                    <button
-                      onClick={() => setExpandedId(isExpanded ? null : it.id)}
-                      style={row}
-                    >
-                      <div
-                        style={{
-                          width: 34,
-                          height: 34,
-                          borderRadius: 10,
-                          background: emblemColor(it.city ?? it.title),
-                          color: "white",
-                          display: "grid",
-                          placeItems: "center",
-                          fontWeight: 800,
-                          fontSize: 13,
-                          flexShrink: 0,
-                        }}
-                      >
-                        {initialOf(it.city ?? it.title)}
-                      </div>
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div
-                          style={{
-                            fontWeight: 700,
-                            fontSize: 13.5,
-                            lineHeight: 1.25,
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {it.title}
-                        </div>
-                        <div style={{ fontSize: 11.5, opacity: 0.55, marginTop: 1 }}>
-                          {it.city}
-                          {it.district ? ` / ${it.district}` : ""}
-                        </div>
-                      </div>
-                      <div style={{ textAlign: "right", flexShrink: 0 }}>
-                        <PctBadge value={dailyPct} />
-                        <div style={{ fontWeight: 800, fontSize: 13.5, marginTop: 2 }}>₺{formatTRY(px)}</div>
-                      </div>
-                    </button>
+        {/* Özet kartları */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12, marginBottom: 18 }}>
+          <Card padding={16}>
+            <Eyebrow>Terron Arsa Endeksi · 30 gün</Eyebrow>
+            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 8, gap: 10 }}>
+              <div>
+                <div className="t-num" style={{ fontSize: 24, fontWeight: 700, color: index30 >= 0 ? "var(--t-up)" : "var(--t-down)" }}>
+                  {loading || !indexSeries.length ? "—" : `${index30 >= 0 ? "+" : ""}${index30.toFixed(2).replace(".", ",")}%`}
+                </div>
+                <div style={{ marginTop: 2, fontSize: 12.5, color: "var(--t-text-3)" }}>Tüm arsaların ortalama değer değişimi</div>
+              </div>
+              <Sparkline values={indexSeries.slice(-31)} width={110} height={40} />
+            </div>
+          </Card>
+          <Card padding={16}>
+            <Eyebrow>Ortalama m² fiyatı</Eyebrow>
+            <div className="t-num" style={{ fontSize: 24, fontWeight: 700, marginTop: 8 }}>
+              {loading ? "—" : `₺${fmtTRY(avgPrice)}`}
+            </div>
+            <div style={{ fontSize: 12.5, color: "var(--t-text-3)", marginTop: 2 }}>Tüm aktif ilanlar</div>
+          </Card>
+          <Card padding={16}>
+            <Eyebrow>En çok talep gören il</Eyebrow>
+            <div style={{ fontSize: 24, fontWeight: 700, marginTop: 8 }}>{topCity?.[0] ?? "—"}</div>
+            <div style={{ fontSize: 12.5, color: "var(--t-text-3)", marginTop: 2 }}>
+              {topCity ? `Ortalama doluluk %${(topCity[1] * 100).toFixed(1).replace(".", ",")}` : "Henüz satış yok"}
+            </div>
+          </Card>
+        </div>
 
-                    {isExpanded && (
-                      <div style={{ padding: "0 4px 16px" }}>
-                        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 10 }}>
-                          {CHART_PERIODS.map((p) => (
-                            <button
-                              key={p.key}
-                              onClick={() => setPeriodDays(p.days)}
-                              style={{
-                                flexShrink: 0,
-                                padding: "5px 12px",
-                                borderRadius: 999,
-                                border:
-                                  periodDays === p.days ? "1px solid rgba(245,215,110,0.4)" : "1px solid rgba(255,255,255,0.1)",
-                                background: periodDays === p.days ? "rgba(245,215,110,0.1)" : "rgba(12,20,38,0.92)",
-                                color: periodDays === p.days ? "#F5D76E" : "rgba(255,255,255,0.6)",
-                                fontSize: 11.5,
-                                fontWeight: 800,
-                                cursor: "pointer",
-                              }}
-                            >
-                              {p.label}
-                            </button>
-                          ))}
-                        </div>
+        {/* Filtreler */}
+        <div className="t-scroll" style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8 }}>
+          <Pill active={!city} onClick={() => setCity("")}>
+            Tüm iller
+          </Pill>
+          {cities.map(([c, n]) => (
+            <Pill key={c} active={city === c} onClick={() => setCity(city === c ? "" : c)}>
+              {c} <span style={{ opacity: 0.55, marginLeft: 4 }}>{n}</span>
+            </Pill>
+          ))}
+        </div>
+        <div style={{ display: "flex", overflowX: "auto", margin: "6px 0 14px" }}>
+          {SORTS.map((s) => (
+            <button
+              key={s.key}
+              onClick={() => setSort(s.key)}
+              className="t-press"
+              style={{
+                border: "none",
+                background: "transparent",
+                padding: "6px 2px",
+                marginRight: 18,
+                fontSize: 13.5,
+                fontWeight: sort === s.key ? 700 : 500,
+                color: sort === s.key ? "var(--t-text)" : "var(--t-text-3)",
+                borderBottom: `2px solid ${sort === s.key ? "var(--t-accent)" : "transparent"}`,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
 
-                        <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 6 }}>
-                          <span style={{ fontSize: 11, opacity: 0.55, fontWeight: 700 }}>
-                            Seçili dönem ({CHART_PERIODS.find((p) => p.days === periodDays)?.label ?? ""}):
-                          </span>
-                          <PctBadge value={periodPct} size={14} />
-                        </div>
+        <div style={{ display: "grid", gridTemplateColumns: wide ? "minmax(0, 1.25fr) minmax(380px, 1fr)" : "1fr", gap: 18, alignItems: "start" }}>
+          {/* Liste */}
+          <Card padding={0} style={{ overflow: "hidden" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: cols,
+                gap: 12,
+                padding: "12px 16px",
+                borderBottom: "1px solid var(--t-line)",
+                fontSize: 11,
+                fontWeight: 600,
+                letterSpacing: 0.5,
+                color: "var(--t-text-3)",
+                textTransform: "uppercase",
+              }}
+            >
+              <span>Arsa</span>
+              {wide && <span>30 gün</span>}
+              <span style={{ textAlign: "right" }}>m² fiyatı</span>
+            </div>
 
-                        <div
-                          style={{
-                            borderRadius: 12,
-                            border: "1px solid rgba(255,255,255,0.08)",
-                            padding: "10px 6px 6px",
-                          }}
-                        >
-                          <CandlestickChart candles={candles} />
-                        </div>
-
-                        <div style={{ marginTop: 12 }}>
-                          <PropertyDetailPanel property={it} pricingScope="market" />
-                        </div>
-
-                        <button
-                          onClick={() => {
-                            const isOpen = buyOpenId === it.id;
-                            setBuyOpenId(isOpen ? null : it.id);
-                            setBuyMsg(null);
-                            if (!isOpen) setBuyM2Str(String(Math.max(1, Number(it.min_buy_m2 ?? 1))));
-                          }}
-                          style={{
-                            width: "100%",
-                            marginTop: 12,
-                            padding: "12px 0",
-                            borderRadius: 14,
-                            border: "none",
-                            background: "linear-gradient(135deg, #e8d48a, #c9a227)",
-                            color: "#0a0f1a",
-                            fontWeight: 800,
-                            fontSize: 13.5,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {buyOpenId === it.id ? "Alımı Kapat ✕" : "Satın Al →"}
-                        </button>
-
-                        {buyOpenId === it.id &&
-                          (() => {
-                            const m2Val = Math.max(0, Number(buyM2Str) || 0);
-                            const availableM2 =
-                              it.available_m2 != null ? Number(it.available_m2) : Number(it.total_area_m2 ?? 0);
-                            const minBuy = Math.max(1, Number(it.min_buy_m2 ?? 1));
-                            const { quote, effectiveM2 } = getActiveBuyQuote({
-                              property: it,
-                              m2: m2Val,
-                              budgetGross: 0,
-                              userId: userId ?? "global",
-                            });
-                            const canConfirm = effectiveM2 > 0 && quote.totalCost > 0 && !buyLoading;
-
-                            return (
-                              <div
-                                style={{
-                                  marginTop: 10,
-                                  padding: 12,
-                                  borderRadius: 14,
-                                  border: "1px solid rgba(255,255,255,0.10)",
-                                  background: "rgba(255,255,255,0.03)",
-                                }}
-                              >
-                                <div style={{ fontSize: 10, opacity: 0.6, fontWeight: 700, marginBottom: 6 }}>
-                                  Alınacak m² (min {minBuy.toLocaleString("tr-TR")} · kalan{" "}
-                                  {Math.round(availableM2).toLocaleString("tr-TR")} m²)
-                                </div>
-                                <input
-                                  type="number"
-                                  value={buyM2Str}
-                                  onChange={(e) => setBuyM2Str(e.target.value)}
-                                  style={{
-                                    width: "100%",
-                                    height: 42,
-                                    borderRadius: 12,
-                                    background: "rgba(12,20,38,0.92)",
-                                    border: "1px solid rgba(255,255,255,0.14)",
-                                    color: "white",
-                                    padding: "0 12px",
-                                    fontSize: 14,
-                                    outline: "none",
-                                  }}
-                                />
-                                <div
-                                  style={{
-                                    display: "flex",
-                                    justifyContent: "space-between",
-                                    marginTop: 8,
-                                    fontSize: 12,
-                                    opacity: 0.85,
-                                  }}
-                                >
-                                  <span>Toplam tutar</span>
-                                  <b>₺{formatTRY(quote.totalCost)}</b>
-                                </div>
-
-                                <button
-                                  disabled={!canConfirm}
-                                  onClick={async () => {
-                                    setBuyLoading(true);
-                                    setBuyMsg(null);
-                                    const result = await executePropertyBuy({
-                                      property: it,
-                                      m2: m2Val,
-                                      budgetGross: 0,
-                                      userId: userId ?? "global",
-                                    });
-                                    setBuyLoading(false);
-                                    if (result.ok) {
-                                      setBuyMsg({
-                                        text: `${result.m2.toLocaleString("tr-TR")} m² satın alındı ✓ (₺${formatTRY(result.totalPaid)})`,
-                                        isError: false,
-                                      });
-                                      setItems((prev) =>
-                                        prev.map((p) => {
-                                          if (p.id !== it.id) return p;
-                                          const total = Number(p.total_area_m2 ?? 0);
-                                          const prevAvail = p.available_m2 != null ? Number(p.available_m2) : total;
-                                          const prevSold = Number(p.sold_m2 ?? 0);
-                                          return {
-                                            ...p,
-                                            available_m2: Math.max(0, prevAvail - result.m2),
-                                            sold_m2: prevSold + result.m2,
-                                          };
-                                        })
-                                      );
-                                      invalidatePropertiesCache();
-                                    } else {
-                                      setBuyMsg({ text: result.error, isError: true });
-                                    }
-                                  }}
-                                  style={{
-                                    width: "100%",
-                                    marginTop: 10,
-                                    padding: "11px 0",
-                                    borderRadius: 12,
-                                    border: "none",
-                                    background: canConfirm ? "#F5D76E" : "rgba(255,255,255,0.08)",
-                                    color: canConfirm ? "#0a0f1a" : "rgba(255,255,255,0.4)",
-                                    fontWeight: 800,
-                                    fontSize: 13,
-                                    cursor: canConfirm ? "pointer" : "not-allowed",
-                                  }}
-                                >
-                                  {buyLoading ? "İşleniyor…" : "Onayla ve Satın Al"}
-                                </button>
-
-                                {buyMsg && (
-                                  <div
-                                    style={{
-                                      marginTop: 10,
-                                      padding: "8px 10px",
-                                      borderRadius: 10,
-                                      fontSize: 12.5,
-                                      background: buyMsg.isError ? "rgba(239,68,68,0.10)" : "rgba(34,197,94,0.10)",
-                                      border: buyMsg.isError
-                                        ? "1px solid rgba(239,68,68,0.18)"
-                                        : "1px solid rgba(34,197,94,0.18)",
-                                      color: buyMsg.isError ? "#fca5a5" : "#86efac",
-                                    }}
-                                  >
-                                    {buyMsg.text}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })()}
-                      </div>
-                    )}
+            {loading ? (
+              Array.from({ length: 7 }).map((_, i) => (
+                <div key={i} style={{ display: "flex", gap: 12, padding: "14px 16px", alignItems: "center" }}>
+                  <Skeleton w={40} h={40} />
+                  <div style={{ flex: 1, display: "grid", gap: 6 }}>
+                    <Skeleton h={13} w="55%" />
+                    <Skeleton h={11} w="35%" />
                   </div>
+                </div>
+              ))
+            ) : list.length === 0 ? (
+              <div style={{ padding: 36, textAlign: "center", color: "var(--t-text-2)", fontSize: 14 }}>Aramanızla eşleşen arsa bulunamadı.</div>
+            ) : (
+              list.map((e) => {
+                const active = e.p.id === selectedId;
+                return (
+                  <button
+                    key={e.p.id}
+                    onClick={() => setSelectedId(e.p.id)}
+                    className="t-row-hover t-focus"
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: cols,
+                      gap: 12,
+                      alignItems: "center",
+                      width: "100%",
+                      padding: "12px 16px",
+                      border: "none",
+                      borderBottom: "1px solid var(--t-line)",
+                      background: active ? "var(--t-surface-2)" : "transparent",
+                      boxShadow: active ? "inset 3px 0 0 var(--t-accent)" : "none",
+                      color: "var(--t-text)",
+                      cursor: "pointer",
+                      textAlign: "left",
+                    }}
+                  >
+                    <span style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                      <Monogram text={e.p.city || e.p.title} size={40} />
+                      <span style={{ minWidth: 0 }}>
+                        <span style={{ display: "block", fontSize: 14, fontWeight: 650, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {e.p.title}
+                        </span>
+                        <span style={{ display: "block", fontSize: 12, color: "var(--t-text-3)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {e.p.city}
+                          {e.p.district ? ` · ${e.p.district}` : ""}
+                          <span className="t-num"> · %{(e.fill * 100).toFixed(1).replace(".", ",")} dolu</span>
+                        </span>
+                        <span style={{ display: "block", width: 120, marginTop: 6 }}>
+                          <FillBar ratio={Math.max(e.fill, 0.004)} height={3} />
+                        </span>
+                      </span>
+                    </span>
+                    {wide && <Sparkline values={e.series.slice(-31)} width={90} height={30} />}
+                    <span style={{ textAlign: "right" }}>
+                      <span className="t-num" style={{ display: "block", fontSize: 14.5, fontWeight: 700 }}>
+                        ₺{fmtTRY(e.price)}
+                      </span>
+                      <Delta value={e.change30} size={12} />
+                    </span>
+                  </button>
                 );
-              })}
+              })
+            )}
+          </Card>
+
+          {/* Detay (geniş ekran) */}
+          {wide && (
+            <div style={{ position: "sticky", top: 0, minWidth: 0 }}>
+              <Card padding={20} className="t-scroll" style={{ maxHeight: "calc(100dvh - 150px)", overflowY: "auto" }}>
+                {selected ? (
+                  <PropertyDetail
+                    property={selected.p}
+                    regionDemand={demand.get(selected.p.city ?? "") ?? 0}
+                    userId={userId}
+                    onBought={onBought}
+                  />
+                ) : (
+                  <div style={{ padding: 30, textAlign: "center", color: "var(--t-text-3)" }}>Bir arsa seçin</div>
+                )}
+              </Card>
             </div>
           )}
         </div>
-      </div>
+      </Page>
+
+      {/* Detay (dar ekran: tam ekran sayfa) */}
+      {!wide && selected && (
+        <div
+          className="t-scroll"
+          style={{ position: "absolute", inset: 0, zIndex: 20, overflowY: "auto", background: "var(--t-bg)", padding: "16px 16px 40px" }}
+        >
+          <PropertyDetail
+            property={selected.p}
+            regionDemand={demand.get(selected.p.city ?? "") ?? 0}
+            userId={userId}
+            onBought={onBought}
+            onClose={() => setSelectedId(null)}
+          />
+        </div>
+      )}
     </AppShell>
   );
 }
