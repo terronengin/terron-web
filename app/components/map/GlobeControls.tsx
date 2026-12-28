@@ -2,15 +2,23 @@
 
 import React from "react";
 
-export type GlobeStyleKey = "uydu" | "gece";
+export type GlobeStyleKey = "obsidyen" | "uydu";
 
 export const GLOBE_STYLES: Record<GlobeStyleKey, { url: string; label: string }> = {
+  obsidyen: { url: "mapbox://styles/mapbox/dark-v11", label: "Obsidyen" },
   uydu: { url: "mapbox://styles/mapbox/satellite-streets-v12", label: "Uydu" },
-  gece: { url: "mapbox://styles/mapbox/dark-v11", label: "Gece" },
 };
 
-/** Atmosfer + uzay: küre görünümünde dünyanın kenarındaki mavi hale ve yıldızlar. */
+/** Atmosfer + uzay. Obsidyen: simsiyah uzay, kürenin kenarında ince altın bir ufuk çizgisi. */
 export const GLOBE_FOG: Record<GlobeStyleKey, Record<string, unknown>> = {
+  obsidyen: {
+    range: [0.9, 9],
+    color: "rgba(10, 10, 12, 1)",
+    "high-color": "rgba(201, 168, 94, 0.14)",
+    "horizon-blend": 0.025,
+    "space-color": "#000000",
+    "star-intensity": 0.12,
+  },
   uydu: {
     range: [0.8, 8],
     color: "rgba(186, 210, 255, 0.55)",
@@ -18,14 +26,6 @@ export const GLOBE_FOG: Record<GlobeStyleKey, Record<string, unknown>> = {
     "horizon-blend": 0.05,
     "space-color": "#02040b",
     "star-intensity": 0.55,
-  },
-  gece: {
-    range: [0.8, 8],
-    color: "rgba(30, 38, 60, 0.9)",
-    "high-color": "rgba(227, 195, 119, 0.35)",
-    "horizon-blend": 0.06,
-    "space-color": "#020308",
-    "star-intensity": 0.7,
   },
 };
 

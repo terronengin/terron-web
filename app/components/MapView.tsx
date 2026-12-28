@@ -43,6 +43,7 @@ import { MapBubbleLayer } from "./map/MapBubbleLayer";
 import { MapOverlayPanel } from "./map/MapOverlayPanel";
 import { MapPolygonLayer } from "./map/MapPolygonLayer";
 import { GLOBE_FOG, GLOBE_STYLES, GlobeControls, type GlobeStyleKey } from "./map/GlobeControls";
+import { applyObsidianStyle } from "./map/obsidianStyle";
 import { fillPaintDefault, fillPaintRegionView, lineGlowPaint, lineOutPaint } from "./map/map.paint";
 import type { HierarchyBounds, HierarchyIndex, MapItem, MapViewProps } from "./map/map.types";
 import { buildParcelHitAreaGeo, buildParcelShapesGeo } from "./map/parcelShape";
@@ -95,9 +96,9 @@ export default function MapView(props: MapViewProps) {
 
   /* ---- Küre: uydu/gece görünümü, açılışta dönen dünyadan Türkiye'ye iniş ---- */
   const [globeStyle, setGlobeStyle] = useState<GlobeStyleKey>(() => {
-    if (typeof window === "undefined") return "uydu";
+    if (typeof window === "undefined") return "obsidyen";
     const v = window.localStorage.getItem("terron_globe_style");
-    return v === "gece" ? "gece" : "uydu";
+    return v === "uydu" ? "uydu" : "obsidyen";
   });
   const introRef = useRef<{ raf: number | null; timer: ReturnType<typeof setTimeout> | null; done: boolean }>({
     raf: null,
@@ -161,10 +162,17 @@ export default function MapView(props: MapViewProps) {
     []
   );
 
-  /** Uydu görüntüsünü hafif koyulaştır/doygunluğunu azalt: altın sınırlar ve baloncuklar öne çıksın. */
+  const globeStyleRef = useRef(globeStyle);
+  globeStyleRef.current = globeStyle;
+
+  /** Obsidyen: kendi siyah stilimiz. Uydu: görüntüyü hafif koyulaştır, altın sınırlar öne çıksın. */
   function tuneStyle() {
     const m = nativeMap();
     if (!m) return;
+    if (globeStyleRef.current === "obsidyen") {
+      applyObsidianStyle(m);
+      return;
+    }
     try {
       for (const layer of m.getStyle()?.layers ?? []) {
         // Uydu katmanındaki sarı yol ağı altın il/ilçe sınırlarıyla karışıyor: yolları gizle,
@@ -193,6 +201,7 @@ export default function MapView(props: MapViewProps) {
   }, []);
   function onMapLoad() {
     const m = nativeMap();
+    if (process.env.NODE_ENV !== "production" && m) (window as unknown as { __terronMap?: unknown }).__terronMap = m;
     tuneStyle();
     m?.on("style.load", tuneStyle);
     let started = false;
@@ -331,7 +340,8 @@ export default function MapView(props: MapViewProps) {
   function handleCityClick(cityKey: string, opts?: { polygonGeom?: unknown }) {
     const c = hierarchyIndex.citiesByKey[cityKey];
     if (!c) {
-      console.log(`[level] handleCityClick skip: unknown key ${cityKey}`);
+      // Bu ilde henüz ilan yok: yine de o ilin gerçek haritasına yaklaş (keşif).
+      if (opts?.polygonGeom) camera.focusClickedPolygon(opts.polygonGeom, "city", `poly:city:${cityKey}`);
       return;
     }
     const region = hierarchyIndex.regionsByKey[c.parentKeys[0]];
@@ -355,7 +365,7 @@ export default function MapView(props: MapViewProps) {
   function handleDistrictClick(districtKey: string, opts?: { polygonGeom?: unknown }) {
     const d = hierarchyIndex.districtsByKey[districtKey];
     if (!d) {
-      console.log(`[level] handleDistrictClick skip: unknown key ${districtKey}`);
+      if (opts?.polygonGeom) camera.focusClickedPolygon(opts.polygonGeom, "district", `poly:district:${districtKey}`);
       return;
     }
     const region = hierarchyIndex.regionsByKey[d.parentKeys[0]];
@@ -974,7 +984,7 @@ export default function MapView(props: MapViewProps) {
         fog={GLOBE_FOG[globeStyle] as never}
         initialViewState={{ longitude: MAP_CENTER_LNG - 40, latitude: 24, zoom: 1.35 }}
         minZoom={0.8}
-        maxZoom={18}
+        maxZoom={19.5}
         onLoad={onMapLoad}
         onClick={onMapClick}
         onMouseMove={onMouseMove}

@@ -7,28 +7,28 @@
    ========================================================================= */
 :root,
 [data-tema="gece"] {
-  --t-bg: #07090e;
-  --t-bg-2: #0b0e15;
-  --t-surface: #10141d;
-  --t-surface-2: #161b26;
-  --t-surface-3: #1d2330;
-  --t-line: rgba(255, 255, 255, 0.07);
-  --t-line-2: rgba(255, 255, 255, 0.12);
-  --t-text: #f3f0e8;
-  --t-text-2: rgba(243, 240, 232, 0.64);
-  --t-text-3: rgba(243, 240, 232, 0.42);
-  --t-accent: #e3c377;
-  --t-accent-2: #b8913f;
-  --t-accent-soft: rgba(227, 195, 119, 0.12);
-  --t-accent-ink: #15110a;
+  /* Obsidyen: mavi tonsuz, sıcak gerçek siyah + şampanya altını */
+  --t-bg: #050505;
+  --t-bg-2: #0a0a0a;
+  --t-surface: #0f0f10;
+  --t-surface-2: #161617;
+  --t-surface-3: #1f1f20;
+  --t-line: rgba(255, 248, 230, 0.07);
+  --t-line-2: rgba(255, 248, 230, 0.12);
+  --t-text: #f4f1ea;
+  --t-text-2: rgba(244, 241, 234, 0.62);
+  --t-text-3: rgba(244, 241, 234, 0.4);
+  --t-accent: #dcbc72;
+  --t-accent-2: #a8853c;
+  --t-accent-soft: rgba(220, 188, 114, 0.11);
+  --t-accent-ink: #120e06;
   --t-up: #3ddc97;
   --t-up-soft: rgba(61, 220, 151, 0.12);
   --t-down: #ff7a7a;
   --t-down-soft: rgba(255, 122, 122, 0.12);
   --t-info: #8fb4ff;
-  --t-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 18px 40px rgba(0, 0, 0, 0.35);
-  --t-glow: radial-gradient(1200px 500px at 15% -10%, rgba(227, 195, 119, 0.07), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, rgba(110, 140, 255, 0.06), transparent 55%);
+  --t-shadow: 0 1px 0 rgba(255, 248, 230, 0.05) inset, 0 24px 48px rgba(0, 0, 0, 0.55);
+  --t-glow: radial-gradient(1100px 480px at 50% -18%, rgba(220, 188, 114, 0.075), transparent 62%);
   color-scheme: dark;
 }
 
@@ -111,6 +111,13 @@ textarea,
 }
 
 /* ---------- Ortak yardımcı sınıflar ---------- */
+/* Terron'un imza yazısı: başlıklar ve büyük tutarlar için zarif serif. */
+.t-display {
+  font-family: var(--font-display), ui-serif, Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  font-optical-sizing: auto;
+}
 .t-num {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;

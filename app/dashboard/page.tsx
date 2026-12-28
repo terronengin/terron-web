@@ -3,7 +3,8 @@
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "../components/AppShell";
-import { PropertyDetailPanel } from "../components/PropertyDetailPanel";
+import { PropertyDetail } from "../components/market/PropertyDetail";
+
 import { useMapHost } from "../components/map/MapHostContext";
 import { supabase } from "../../lib/supabaseClient";
 import { getCachedProperties, invalidatePropertiesCache } from "../../lib/propertiesCache";
@@ -1714,288 +1715,42 @@ function DashboardPageInner() {
                       right: 10,
                       bottom: 10,
                       top: "auto",
-                      height: "62vh",
-                      maxHeight: "62vh",
+                      height: "78vh",
+                      maxHeight: "78vh",
                       borderRadius: 22,
                     }
                   : {
                       right: 16,
                       top: headerH + 12,
-                      width: 320,
+                      width: 404,
                       height: `calc(100vh - ${headerH + 24}px)`,
                       maxHeight: `calc(100vh - ${headerH + 24}px)`,
                       borderRadius: 18,
                     }),
               }}
             >
+              {/* Sade arsa kartı: Market ile aynı tasarım — fiyat, fiyat eğrisi, m² al. Alım executePropertyBuy (sunucu RPC) ile. */}
               <div
-                style={{
-                  flexShrink: 0,
-                  height: 40,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: "0 10px",
-                  borderBottom: "1px solid var(--t-line)",
-                }}
-              >
-                <div style={{ fontSize: 11, opacity: 0.88, fontWeight: 900, letterSpacing: 0.4 }}>
-                  İlan detayı
-                </div>
-                <button
-                  onClick={() => {
-                    setSelected(null);
-                    setBuyInProgress(false);
-                  }}
-                  style={smallGhostBtn}
-                  title="Kapat"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div
+                className="t-scroll"
                 style={{
                   flex: 1,
                   minHeight: 0,
-                  padding: "8px 10px 10px",
+                  padding: isMobile ? "16px 16px 20px" : "18px 18px 22px",
                   overflowY: "auto",
                   WebkitOverflowScrolling: "touch",
                 }}
               >
-                <PropertyDetailPanel property={selected} pricingScope={userId ?? "global"} key={selected.id} />
-
-                <div
-                  style={{
-                    marginTop: 8,
-                    padding: 8,
-                    borderRadius: 12,
-                    background: "var(--t-surface-2)",
-                    border: "1px solid var(--t-line)",
+                <PropertyDetail
+                  key={selected.id}
+                  property={selected as unknown as PropertyRow}
+                  regionDemand={0}
+                  userId={userId}
+                  onBought={(id, m2) => updateLocalPropertyM2(id, m2)}
+                  onClose={() => {
+                    setSelected(null);
+                    setBuyInProgress(false);
                   }}
-                >
-                  <div style={{ fontSize: 10, fontWeight: 900, opacity: 0.88, letterSpacing: 0.4 }}>Alım</div>
-                  <div style={{ fontSize: 9, opacity: 0.62, marginTop: 2, lineHeight: 1.35 }}>
-                    Alım komisyonu brüt arsa tutarı üzerinden %0,5; toplam ödeneğe eklenir
-                  </div>
-                  <div style={{ fontSize: 10, opacity: 0.7, marginTop: 4, lineHeight: 1.4 }}>
-                    Talep {(selectedDemandPressure * 100).toFixed(0)}% · Bakiye{" "}
-                    <b>₺{formatTRY(Math.round(walletBalance ?? 0))}</b>
-                  </div>
-                  <div style={{ fontSize: 10, opacity: 0.72, marginTop: 4, lineHeight: 1.45 }}>
-                    Satış tutarı <b>₺{formatTRY(selectedPricePerM2)}</b> /m²
-                  </div>
-                  <div style={{ fontSize: 10, opacity: 0.72, marginTop: 2 }}>
-                    Min {formatNumber(selectedMinBuyM2)} m² · Max{" "}
-                    {formatNumber(Math.round(Math.min(selectedAvailableM2, selectedMaxBuyM2)))} m²
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginTop: 8 }}>
-                    <div>
-                      <div style={{ ...tinyLabel, marginBottom: 4 }}>m²</div>
-                      <input
-                        type="number"
-                        value={buyM2}
-                        min={0}
-                        step={0.01}
-                        onChange={(e) => syncBuyFromM2(Number(e.target.value), selected)}
-                        style={{ ...inputStyle, padding: "8px 10px", fontSize: 13 }}
-                        placeholder="m²"
-                      />
-                    </div>
-                    <div>
-                      <div style={{ ...tinyLabel, marginBottom: 4 }}>Arsa tutarı (₺)</div>
-                      <input
-                        type="number"
-                        value={buyBudget}
-                        min={0}
-                        step={1}
-                        onChange={(e) => syncBuyFromBudget(Number(e.target.value), selected)}
-                        style={{ ...inputStyle, padding: "8px 10px", fontSize: 13 }}
-                        placeholder="Brüt"
-                      />
-                    </div>
-                  </div>
-                  <div
-                    style={{
-                      marginTop: 8,
-                      padding: 8,
-                      borderRadius: 10,
-                      background: "var(--t-surface-2)",
-                      border: "1px solid var(--t-line)",
-                    }}
-                  >
-                    <div style={{ fontSize: 10, opacity: 0.75, marginBottom: 6 }}>Alım özeti</div>
-                    <div style={{ fontSize: 9, opacity: 0.55, marginBottom: 6 }}>
-                      Satış tutarı ₺{formatTRY(selectedQuote?.salePricePerM2 ?? 0)}/m² × {formatDecimal(selectedDisplayM2 || selectedMinBuyM2)} m²
-                    </div>
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "1fr 1fr",
-                        gap: 6,
-                        fontSize: 11,
-                        opacity: 0.92,
-                        lineHeight: 1.4,
-                      }}
-                    >
-                      <span>Arsa tutarı</span>
-                      <span style={{ textAlign: "right", fontWeight: 800 }}>
-                        ₺{formatTRY(Math.round(selectedQuote?.grossAssetValue ?? 0))}
-                      </span>
-                      <span>Alım komisyonu (%0,5)</span>
-                      <span style={{ textAlign: "right", fontWeight: 800 }}>
-                        ₺{formatTRY(Math.round(selectedQuote?.buyFee ?? 0))}
-                      </span>
-                      <span>Toplam ödenecek</span>
-                      <span style={{ textAlign: "right", fontWeight: 950 }}>
-                        ₺{formatTRY(Math.round(selectedTotalCost))}
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "flex-end",
-                        alignItems: "flex-end",
-                        marginTop: 8,
-                        paddingTop: 8,
-                        borderTop: "1px solid var(--t-line)",
-                        gap: 8,
-                      }}
-                    >
-                      <div style={{ textAlign: "right" }}>
-                        <div style={{ fontSize: 9, opacity: 0.65 }}>m²</div>
-                        <div style={{ fontSize: 15, fontWeight: 1000, marginTop: 2 }}>{formatDecimal(selectedDisplayM2)}</div>
-                      </div>
-                    </div>
-                    <div style={{ fontSize: 9, opacity: 0.58, marginTop: 6, lineHeight: 1.35 }}>
-                      Min. maliyet ₺{formatTRY(Math.round(selectedMinBuyCost))} · Tek sefer üst limit{" "}
-                      {formatNumber(Math.round(Math.min(selectedAvailableM2, selectedMaxBuyM2)))} m²
-                    </div>
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginTop: 8 }}>
-                    <button type="button" style={{ ...neutralActionBtn, padding: "10px 8px", fontSize: 12 }} onClick={addSelectedToCart}>
-                      Sepete ekle
-                    </button>
-                    <button
-                      type="button"
-                      title={buyInProgress ? "İşlem sürüyor" : "Satın Al"}
-                      style={{
-                        ...neutralActionBtn,
-                        padding: "10px 8px",
-                        fontSize: 12,
-                        fontWeight: 950,
-                        opacity: buyInProgress ? 0.55 : 1,
-                        cursor: buyInProgress ? "not-allowed" : "pointer",
-                      }}
-                      disabled={buyInProgress}
-                      onClick={() => {
-                        setKeypadStr(String(buyM2 || 0));
-                        setKeypadOpen(true);
-                      }}
-                    >
-                      Satın Al
-                    </button>
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    marginTop: 8,
-                    padding: 8,
-                    borderRadius: 12,
-                    background: "var(--t-surface-2)",
-                    border: "1px solid var(--t-line)",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <div>
-                      <div style={{ fontSize: 11, fontWeight: 950 }}>Sepet</div>
-                      <div style={{ fontSize: 10, opacity: 0.72, marginTop: 2 }}>
-                        {cart.length} kalem ·{" "}
-                        <span style={{ color: "var(--t-accent)" }}>₺{formatTRY(Math.round(cartTotal()))}</span>
-                      </div>
-                    </div>
-                    <button type="button" onClick={clearCart} style={{ ...smallGhostBtn, padding: "6px 8px", fontSize: 11 }}>
-                      Temizle
-                    </button>
-                  </div>
-                  <div
-                    style={{
-                      marginTop: 6,
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 4,
-                      maxHeight: 100,
-                      overflow: "auto",
-                    }}
-                  >
-                    {cart.length === 0 ? (
-                      <div style={{ fontSize: 10, opacity: 0.65 }}>Sepet boş.</div>
-                    ) : (
-                      cart.slice(0, 30).map((it) => (
-                        <div
-                          key={it.key}
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "1fr auto auto",
-                            gap: 6,
-                            alignItems: "center",
-                            padding: "6px 8px",
-                            borderRadius: 10,
-                            background: "var(--t-surface-2)",
-                            border: "1px solid var(--t-line)",
-                          }}
-                        >
-                          <div style={{ minWidth: 0 }}>
-                            <div
-                              style={{
-                                fontWeight: 800,
-                                fontSize: 10,
-                                whiteSpace: "nowrap",
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                              }}
-                            >
-                              {it.property.city}
-                              {it.property.district ? ` / ${it.property.district}` : ""}
-                            </div>
-                            <div style={{ fontSize: 9, opacity: 0.7, marginTop: 2 }}>
-                              Arsa ₺{formatNumber(Math.round(it.grossAssetValue))} + kom. %0,5 ₺
-                              {formatNumber(Math.round(it.buyFee))}
-                            </div>
-                          </div>
-                          <div style={{ fontWeight: 900, fontSize: 10, whiteSpace: "nowrap", textAlign: "right" }}>
-                            <div style={{ fontSize: 8, opacity: 0.6 }}>Toplam</div>
-                            ₺{formatNumber(Math.round(it.totalPaid))}
-                          </div>
-                          <button type="button" onClick={() => removeFromCart(it.key)} style={{ ...smallGhostBtn, padding: "4px 6px" }} title="Çıkar">
-                            ✕
-                          </button>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleCheckoutCart()}
-                    disabled={checkingOut || cart.length === 0}
-                    style={{
-                      marginTop: 8,
-                      width: "100%",
-                      padding: "10px 10px",
-                      borderRadius: 12,
-                      background: "var(--t-surface-2)",
-                      border: "1px solid var(--t-line-2)",
-                      color: "var(--t-text)",
-                      fontWeight: 950,
-                      fontSize: 12,
-                      cursor: checkingOut || cart.length === 0 ? "not-allowed" : "pointer",
-                      opacity: checkingOut || cart.length === 0 ? 0.55 : 1,
-                    }}
-                  >
-                    Sepeti onayla
-                  </button>
-                </div>
+                />
               </div>
             </div>
 

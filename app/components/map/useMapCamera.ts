@@ -25,14 +25,14 @@ const FIT_DURATION = 1100;
 
 const MAX_Z = {
   region: 6.2,
-  city: 7.8,
-  district: 9.5,
-  neighborhood: 11.8,
+  city: 9.2,
+  district: 11.8,
+  neighborhood: 14.2,
 } as const;
 
 export type CameraFitLevel = keyof typeof MAX_Z;
 
-const PARCEL_ZOOM = 14.2;
+const PARCEL_ZOOM = 16.3;
 
 const WIDE_SPAN_DEG = 18;
 
@@ -171,9 +171,10 @@ export function useMapCamera(
     map.flyTo({
       center,
       zoom: PARCEL_ZOOM,
-      duration: FIT_DURATION,
-      pitch: 0,
-      bearing: 0,
+      duration: 1600,
+      // Arsa seviyesinde eğik açı: 3B binalar ve çevre gerçek bir şehir gibi görünsün.
+      pitch: 52,
+      bearing: -18,
       essential: true,
     });
     console.log("[camera] focusParcel", key);

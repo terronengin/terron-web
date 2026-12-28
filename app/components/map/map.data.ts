@@ -130,7 +130,11 @@ export function safeStr(x: unknown) {
 export function normTR(s: unknown) {
   return String(s ?? "")
     .trim()
+    // "İ".toLowerCase() → "i" + görünmez nokta (U+0307): "İstanbul" "istanbul" ile eşleşmiyordu.
+    .replaceAll("İ", "i")
+    .replaceAll("I", "ı")
     .toLowerCase()
+    .replace(/\u0307/g, "")
     .replaceAll("ı", "i")
     .replaceAll("ğ", "g")
     .replaceAll("ü", "u")

@@ -71,6 +71,10 @@ export function Eyebrow({ children, style }: { children: React.ReactNode; style?
 
 export function Delta({ value, size = 13, soft = false }: { value: number; size?: number; soft?: boolean }) {
   const up = value >= 0;
+  // Değişim yoksa yeşil/kırmızı ok göstermek yanıltıcı: nötr renk, ok yerine çizgi.
+  const flat = Math.abs(value) < 0.005;
+  const color = flat ? "var(--t-text-2)" : up ? "var(--t-up)" : "var(--t-down)";
+  const bg = flat ? "var(--t-surface-3)" : up ? "var(--t-up-soft)" : "var(--t-down-soft)";
   return (
     <span
       className="t-num"
@@ -80,15 +84,15 @@ export function Delta({ value, size = 13, soft = false }: { value: number; size?
         gap: 3,
         fontSize: size,
         fontWeight: 650,
-        color: up ? "var(--t-up)" : "var(--t-down)",
-        background: soft ? (up ? "var(--t-up-soft)" : "var(--t-down-soft)") : "transparent",
+        color,
+        background: soft ? bg : "transparent",
         padding: soft ? "3px 7px" : 0,
         borderRadius: 8,
         whiteSpace: "nowrap",
       }}
     >
       <svg width={size * 0.62} height={size * 0.62} viewBox="0 0 10 10" aria-hidden>
-        <path d={up ? "M5 1.5 9 8H1z" : "M5 8.5 1 2h8z"} fill="currentColor" />
+        <path d={flat ? "M1 4.2h8v1.6H1z" : up ? "M5 1.5 9 8H1z" : "M5 8.5 1 2h8z"} fill="currentColor" />
       </svg>
       {fmtPct(value).replace(/^[+-]/, "")}
     </span>
