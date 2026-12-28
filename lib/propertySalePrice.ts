@@ -121,9 +121,12 @@ export function getTerronExitPricePerM2(
  */
 export function getTerronSalePricePerM2(p: TerronPropertyPricingInput | null, seedScope: string): number {
   if (!p) return 0;
+  // Sunucudaki public.terron_sale_price_per_m2 ile birebir aynı: taban = ilanın price_per_m2 alanı.
+  // (Eskiden bölge simülasyonu önce geliyordu; panel sunucunun aldığından farklı fiyat gösteriyordu.)
+  // Simülasyon yalnız price_per_m2 hiç yoksa yedek olarak kullanılır.
   const baseSim =
-    getRealEstateSim(p, seedScope)?.pricePerM2 ||
     Number(p.price_per_m2 ?? 0) ||
+    getRealEstateSim(p, seedScope)?.pricePerM2 ||
     Number(p.area?.base_m2_price ?? 0) ||
     1;
   const pressure = getDemandPressure(p);

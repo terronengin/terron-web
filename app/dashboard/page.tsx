@@ -1330,7 +1330,7 @@ function DashboardPageInner() {
 
   return (
     <AppShell>
-    <div style={{ position: "absolute", inset: 0, color: "white", pointerEvents: "none" }}>
+    <div style={{ position: "absolute", inset: 0, color: "var(--t-text)", pointerEvents: "none" }}>
       {panelOpen && (
         <div
           onClick={() => setPanelOpen(false)}
@@ -1358,8 +1358,8 @@ function DashboardPageInner() {
           zIndex: 50,
           transform: panelOpen ? "translateX(0)" : "translateX(-100%)",
           transition: "transform 220ms ease",
-          background: "rgba(8,12,22,0.96)",
-          borderRight: "1px solid rgba(255,255,255,0.10)",
+          background: "var(--t-surface)",
+          borderRight: "1px solid var(--t-line)",
           padding: 16,
           overflowY: "auto",
           backdropFilter: "blur(10px)",
@@ -1388,9 +1388,9 @@ function DashboardPageInner() {
               height: 40,
               padding: "0 12px 0 36px",
               borderRadius: 14,
-              background: "rgba(255,255,255,0.06)",
-              border: "1px solid rgba(255,255,255,0.12)",
-              color: "white",
+              background: "var(--t-surface-2)",
+              border: "1px solid var(--t-line-2)",
+              color: "var(--t-text)",
               outline: "none",
               fontSize: 13,
               boxSizing: "border-box",
@@ -1403,8 +1403,8 @@ function DashboardPageInner() {
             marginTop: 14,
             padding: 14,
             borderRadius: 16,
-            background: "rgba(255,255,255,0.05)",
-            border: "1px solid rgba(255,255,255,0.10)",
+            background: "var(--t-surface-2)",
+            border: "1px solid var(--t-line)",
           }}
         >
           <div style={{ fontSize: 11, opacity: 0.75 }}>Bölge Özeti</div>
@@ -1600,12 +1600,12 @@ function DashboardPageInner() {
                   textAlign: "left",
                   padding: 12,
                   borderRadius: 14,
-                  background: selected?.id === p.id ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)",
+                  background: selected?.id === p.id ? "var(--t-surface-3)" : "var(--t-surface-2)",
                   border:
                     selected?.id === p.id
-                      ? "1px solid rgba(255,255,255,0.18)"
-                      : "1px solid rgba(255,255,255,0.08)",
-                  color: "white",
+                      ? "1px solid var(--t-accent)"
+                      : "1px solid var(--t-line)",
+                  color: "var(--t-text)",
                   cursor: "pointer",
                 }}
               >
@@ -1660,8 +1660,8 @@ function DashboardPageInner() {
               height: 74,
               borderTopRightRadius: 16,
               borderBottomRightRadius: 16,
-              background: "rgba(9,14,26,0.88)",
-              border: "1px solid rgba(255,255,255,0.12)",
+              background: "var(--t-surface)",
+              border: "1px solid var(--t-line-2)",
               borderLeft: "none",
               cursor: "pointer",
               display: "flex",
@@ -1704,8 +1704,8 @@ function DashboardPageInner() {
                 flexDirection: "column",
                 overflow: "hidden",
                 boxShadow: "0 18px 55px rgba(0,0,0,0.45)",
-                background: "rgba(9,14,26,0.97)",
-                border: "1px solid rgba(255,255,255,0.1)",
+                background: "var(--t-surface)",
+                border: "1px solid var(--t-line)",
                 backdropFilter: "blur(14px)",
                 pointerEvents: "auto",
                 ...(isMobile
@@ -1736,7 +1736,7 @@ function DashboardPageInner() {
                   alignItems: "center",
                   justifyContent: "space-between",
                   padding: "0 10px",
-                  borderBottom: "1px solid rgba(255,255,255,0.10)",
+                  borderBottom: "1px solid var(--t-line)",
                 }}
               >
                 <div style={{ fontSize: 11, opacity: 0.88, fontWeight: 900, letterSpacing: 0.4 }}>
@@ -1770,8 +1770,8 @@ function DashboardPageInner() {
                     marginTop: 8,
                     padding: 8,
                     borderRadius: 12,
-                    background: "rgba(255,255,255,0.05)",
-                    border: "1px solid rgba(255,255,255,0.10)",
+                    background: "var(--t-surface-2)",
+                    border: "1px solid var(--t-line)",
                   }}
                 >
                   <div style={{ fontSize: 10, fontWeight: 900, opacity: 0.88, letterSpacing: 0.4 }}>Alım</div>
@@ -1820,8 +1820,8 @@ function DashboardPageInner() {
                       marginTop: 8,
                       padding: 8,
                       borderRadius: 10,
-                      background: "rgba(255,255,255,0.03)",
-                      border: "1px solid rgba(255,255,255,0.08)",
+                      background: "var(--t-surface-2)",
+                      border: "1px solid var(--t-line)",
                     }}
                   >
                     <div style={{ fontSize: 10, opacity: 0.75, marginBottom: 6 }}>Alım özeti</div>
@@ -1858,7 +1858,7 @@ function DashboardPageInner() {
                         alignItems: "flex-end",
                         marginTop: 8,
                         paddingTop: 8,
-                        borderTop: "1px solid rgba(255,255,255,0.06)",
+                        borderTop: "1px solid var(--t-line)",
                         gap: 8,
                       }}
                     >
@@ -1903,8 +1903,8 @@ function DashboardPageInner() {
                     marginTop: 8,
                     padding: 8,
                     borderRadius: 12,
-                    background: "rgba(255,255,255,0.04)",
-                    border: "1px solid rgba(255,255,255,0.10)",
+                    background: "var(--t-surface-2)",
+                    border: "1px solid var(--t-line)",
                   }}
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
@@ -1912,7 +1912,7 @@ function DashboardPageInner() {
                       <div style={{ fontSize: 11, fontWeight: 950 }}>Sepet</div>
                       <div style={{ fontSize: 10, opacity: 0.72, marginTop: 2 }}>
                         {cart.length} kalem ·{" "}
-                        <span style={{ color: "#F5D76E" }}>₺{formatTRY(Math.round(cartTotal()))}</span>
+                        <span style={{ color: "var(--t-accent)" }}>₺{formatTRY(Math.round(cartTotal()))}</span>
                       </div>
                     </div>
                     <button type="button" onClick={clearCart} style={{ ...smallGhostBtn, padding: "6px 8px", fontSize: 11 }}>
@@ -1942,8 +1942,8 @@ function DashboardPageInner() {
                             alignItems: "center",
                             padding: "6px 8px",
                             borderRadius: 10,
-                            background: "rgba(255,255,255,0.04)",
-                            border: "1px solid rgba(255,255,255,0.08)",
+                            background: "var(--t-surface-2)",
+                            border: "1px solid var(--t-line)",
                           }}
                         >
                           <div style={{ minWidth: 0 }}>
@@ -1984,9 +1984,9 @@ function DashboardPageInner() {
                       width: "100%",
                       padding: "10px 10px",
                       borderRadius: 12,
-                      background: "rgba(255,255,255,0.06)",
-                      border: "1px solid rgba(255,255,255,0.14)",
-                      color: "white",
+                      background: "var(--t-surface-2)",
+                      border: "1px solid var(--t-line-2)",
+                      color: "var(--t-text)",
                       fontWeight: 950,
                       fontSize: 12,
                       cursor: checkingOut || cart.length === 0 ? "not-allowed" : "pointer",
@@ -2005,7 +2005,7 @@ function DashboardPageInner() {
                   position: "fixed",
                   inset: 0,
                   zIndex: 200,
-                  background: "rgba(12,20,38,0.92)",
+                  background: "var(--t-surface)",
                   display: "flex",
                   flexDirection: "column",
                 }}
@@ -2016,7 +2016,7 @@ function DashboardPageInner() {
                     alignItems: "center",
                     justifyContent: "space-between",
                     padding: "14px 16px",
-                    borderBottom: "1px solid rgba(255,255,255,0.08)",
+                    borderBottom: "1px solid var(--t-line)",
                     flexShrink: 0,
                   }}
                 >
@@ -2027,9 +2027,9 @@ function DashboardPageInner() {
                       width: 32,
                       height: 32,
                       borderRadius: 10,
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      background: "rgba(255,255,255,0.04)",
-                      color: "white",
+                      border: "1px solid var(--t-line)",
+                      background: "var(--t-surface-2)",
+                      color: "var(--t-text)",
                       fontSize: 15,
                       cursor: "pointer",
                     }}
@@ -2076,8 +2076,8 @@ function DashboardPageInner() {
                       padding: "14px 40px",
                       borderRadius: 16,
                       border: "none",
-                      background: "linear-gradient(135deg, #e8d48a, #c9a227)",
-                      color: "#0a0f1a",
+                      background: "var(--t-accent)",
+                      color: "var(--t-accent-ink)",
                       fontWeight: 900,
                       fontSize: 14,
                       cursor: buyInProgress ? "not-allowed" : "pointer",
@@ -2092,7 +2092,7 @@ function DashboardPageInner() {
                   style={{
                     display: "grid",
                     gridTemplateColumns: "repeat(3, 1fr)",
-                    borderTop: "1px solid rgba(255,255,255,0.08)",
+                    borderTop: "1px solid var(--t-line)",
                     flexShrink: 0,
                   }}
                 >
@@ -2105,8 +2105,8 @@ function DashboardPageInner() {
                         fontSize: 20,
                         fontWeight: 700,
                         background: "transparent",
-                        border: "1px solid rgba(255,255,255,0.05)",
-                        color: "white",
+                        border: "1px solid var(--t-line)",
+                        color: "var(--t-text)",
                         cursor: "pointer",
                       }}
                     >
@@ -2137,16 +2137,16 @@ function MiniBars(props: { title: string; values: number[]; suffix?: string }) {
               style={{
                 height: 6,
                 borderRadius: 999,
-                background: "rgba(255,255,255,0.08)",
+                background: "var(--t-surface-3)",
                 overflow: "hidden",
-                border: "1px solid rgba(255,255,255,0.08)",
+                border: "1px solid var(--t-line)",
               }}
             >
               <div
                 style={{
                   width: `${Math.max(0, Math.min(100, v))}%`,
                   height: "100%",
-                  background: "linear-gradient(90deg, rgba(245,215,110,0.75), rgba(245,215,110,0.95))",
+                  background: "var(--t-accent)",
                 }}
               />
             </div>
@@ -2285,9 +2285,9 @@ const selectStyle: React.CSSProperties = {
   padding: 10,
   borderRadius: 12,
   colorScheme: "dark",
-  backgroundColor: "rgba(255,255,255,0.05)",
-  border: "1px solid rgba(255,255,255,0.12)",
-  color: "white",
+  backgroundColor: "var(--t-surface-2)",
+  border: "1px solid var(--t-line-2)",
+  color: "var(--t-text)",
   outline: "none",
 };
 
@@ -2295,9 +2295,9 @@ const inputStyle: React.CSSProperties = {
   width: "100%",
   padding: 12,
   borderRadius: 14,
-  background: "rgba(255,255,255,0.05)",
-  border: "1px solid rgba(255,255,255,0.12)",
-  color: "white",
+  background: "var(--t-surface-2)",
+  border: "1px solid var(--t-line-2)",
+  color: "var(--t-text)",
   outline: "none",
 };
 
@@ -2305,9 +2305,9 @@ const btnGhost: React.CSSProperties = {
   height: 40,
   padding: "0 12px",
   borderRadius: 14,
-  background: "rgba(255,255,255,0.06)",
-  border: "1px solid rgba(255,255,255,0.12)",
-  color: "white",
+  background: "var(--t-surface-2)",
+  border: "1px solid var(--t-line-2)",
+  color: "var(--t-text)",
   fontSize: 13,
   fontWeight: 800,
   cursor: "pointer",
@@ -2317,9 +2317,9 @@ const btnOutline: React.CSSProperties = {
   height: 40,
   padding: "0 12px",
   borderRadius: 14,
-  background: "rgba(255,255,255,0.04)",
-  border: "1px solid rgba(255,255,255,0.18)",
-  color: "white",
+  background: "var(--t-surface-2)",
+  border: "1px solid var(--t-line-2)",
+  color: "var(--t-text)",
   fontSize: 13,
   fontWeight: 1000,
   cursor: "pointer",
@@ -2329,8 +2329,8 @@ const badgeBox: React.CSSProperties = {
   height: 40,
   padding: "8px 12px",
   borderRadius: 14,
-  background: "rgba(255,255,255,0.06)",
-  border: "1px solid rgba(255,255,255,0.12)",
+  background: "var(--t-surface-2)",
+  border: "1px solid var(--t-line-2)",
   display: "flex",
   flexDirection: "column",
   justifyContent: "center",
@@ -2340,9 +2340,9 @@ const badgeBox: React.CSSProperties = {
 const smallGhostBtn: React.CSSProperties = {
   padding: "8px 10px",
   borderRadius: 12,
-  background: "rgba(255,255,255,0.06)",
-  border: "1px solid rgba(255,255,255,0.12)",
-  color: "white",
+  background: "var(--t-surface-2)",
+  border: "1px solid var(--t-line-2)",
+  color: "var(--t-text)",
   cursor: "pointer",
   fontWeight: 900,
 };
@@ -2351,9 +2351,9 @@ const neutralActionBtn: React.CSSProperties = {
   width: "100%",
   height: 44,
   borderRadius: 14,
-  background: "rgba(255,255,255,0.04)",
-  border: "1px solid rgba(255,255,255,0.16)",
-  color: "white",
+  background: "var(--t-surface-2)",
+  border: "1px solid var(--t-line-2)",
+  color: "var(--t-text)",
   fontWeight: 900,
   cursor: "pointer",
 };
@@ -2362,9 +2362,9 @@ function tabBtn(active: boolean): React.CSSProperties {
   return {
     padding: "10px 12px",
     borderRadius: 12,
-    background: active ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)",
-    border: active ? "1px solid rgba(255,255,255,0.18)" : "1px solid rgba(255,255,255,0.10)",
-    color: "white",
+    background: active ? "var(--t-surface-3)" : "var(--t-surface-2)",
+    border: active ? "1px solid var(--t-line-2)" : "1px solid var(--t-line)",
+    color: "var(--t-text)",
     fontSize: 12,
     fontWeight: 900,
     cursor: "pointer",
@@ -2375,9 +2375,9 @@ function chip(active: boolean): React.CSSProperties {
   return {
     padding: 10,
     borderRadius: 12,
-    background: active ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.05)",
-    border: active ? "1px solid rgba(255,255,255,0.20)" : "1px solid rgba(255,255,255,0.10)",
-    color: "white",
+    background: active ? "var(--t-surface-3)" : "var(--t-surface-2)",
+    border: active ? "1px solid var(--t-line-2)" : "1px solid var(--t-line)",
+    color: "var(--t-text)",
     fontSize: 13,
     cursor: "pointer",
     fontWeight: 800,
@@ -2387,8 +2387,8 @@ function chip(active: boolean): React.CSSProperties {
 const metricBox: React.CSSProperties = {
   padding: 10,
   borderRadius: 14,
-  background: "rgba(255,255,255,0.05)",
-  border: "1px solid rgba(255,255,255,0.10)",
+  background: "var(--t-surface-2)",
+  border: "1px solid var(--t-line)",
 };
 
 const metricLabel: React.CSSProperties = { fontSize: 12, opacity: 0.7 };
@@ -2397,8 +2397,8 @@ const metricValue: React.CSSProperties = { fontSize: 18, fontWeight: 1000, margi
 const miniInfoCard: React.CSSProperties = {
   padding: 10,
   borderRadius: 14,
-  background: "rgba(255,255,255,0.04)",
-  border: "1px solid rgba(255,255,255,0.10)",
+  background: "var(--t-surface-2)",
+  border: "1px solid var(--t-line)",
 };
 
 const miniInfoLabel: React.CSSProperties = { fontSize: 11, opacity: 0.7, fontWeight: 800 };

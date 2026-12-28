@@ -107,6 +107,12 @@ export function normalizePropertyForPanel(p: Partial<PropertyPanelShape> & { id:
     available_m2: available,
     sold_m2: sold,
     price_per_m2: p.price_per_m2 != null ? num(p.price_per_m2, 0) : 0,
+    known: {
+      development_score: p.development_score,
+      risk_score: p.risk_score,
+      last_30d_change: p.last_30d_change,
+      expected_annual_return: p.expected_annual_return,
+    },
   });
 
   const rawZoning = String(p.zoning_status ?? "").trim();
@@ -139,10 +145,18 @@ export function normalizePropertyForPanel(p: Partial<PropertyPanelShape> & { id:
     sold_m2: sold,
     min_buy_m2: p.min_buy_m2 != null ? Math.max(1, num(p.min_buy_m2, 1)) : 1,
     max_buy_m2: p.max_buy_m2 != null ? num(p.max_buy_m2, available) : available,
-    risk_score: inv.risk_score,
-    development_score: inv.development_score,
-    expected_annual_return: inv.expected_annual_return,
-    last_30d_change: inv.last_30d_change,
+    // Fiyat sunucuda bu alanların VERİTABANI değerleriyle hesaplanır (terron_sale_price_per_m2).
+    // Panel türetilmiş tahminleri gösterirse ekrandaki fiyat sunucunun aldığından farklı çıkar;
+    // bu yüzden veritabanında değer varsa o kullanılır, tahmin yalnız eksikse devreye girer.
+    risk_score: p.risk_score != null && Number.isFinite(Number(p.risk_score)) ? Number(p.risk_score) : inv.risk_score,
+    development_score:
+      p.development_score != null && Number.isFinite(Number(p.development_score)) ? Number(p.development_score) : inv.development_score,
+    expected_annual_return:
+      p.expected_annual_return != null && Number.isFinite(Number(p.expected_annual_return))
+        ? Number(p.expected_annual_return)
+        : inv.expected_annual_return,
+    last_30d_change:
+      p.last_30d_change != null && Number.isFinite(Number(p.last_30d_change)) ? Number(p.last_30d_change) : inv.last_30d_change,
     latitude,
     longitude,
     quality_score: p.quality_score,

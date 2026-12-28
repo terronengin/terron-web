@@ -49,7 +49,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         inset: 0,
         display: "flex",
         flexDirection: "column",
-        color: "white",
+        color: "var(--t-text)",
         pointerEvents: "none",
       }}
     >

@@ -45,6 +45,7 @@ import { GLOBE_FOG, GLOBE_STYLES, GlobeControls, type GlobeStyleKey } from "./ma
 import { fillPaintDefault, fillPaintRegionView, lineGlowPaint, lineOutPaint } from "./map/map.paint";
 import type { HierarchyBounds, HierarchyIndex, MapItem, MapViewProps } from "./map/map.types";
 import { buildParcelHitAreaGeo, buildParcelShapesGeo } from "./map/parcelShape";
+import { ParcelPriceMarkers } from "./map/ParcelPriceMarkers";
 import { useMapCamera } from "./map/useMapCamera";
 import { useMapHierarchy } from "./map/useMapHierarchy";
 
@@ -181,11 +182,22 @@ export default function MapView(props: MapViewProps) {
     }
   }
 
+  /* Uydu görüntüsü gelmeden küre kara görünüyordu: perdeyi ilk "idle"a (karolar yüklendi) kadar tut,
+     dönüşü de o an başlat. Ağ yavaşsa 6 sn sonra yine de aç. */
+  const [mapReady, setMapReady] = useState(false);
   function onMapLoad() {
     const m = nativeMap();
     tuneStyle();
     m?.on("style.load", tuneStyle);
-    startIntro();
+    let started = false;
+    const go = () => {
+      if (started) return;
+      started = true;
+      setMapReady(true);
+      startIntro();
+    };
+    m?.once("idle", go);
+    setTimeout(go, 6000);
   }
 
   function showWorld() {
@@ -898,6 +910,38 @@ export default function MapView(props: MapViewProps) {
 
       <GlobeControls styleKey={globeStyle} onStyle={changeGlobeStyle} onWorld={showWorld} onTurkey={showTurkey} />
 
+      <div
+        aria-hidden={mapReady}
+        style={{
+          position: "absolute",
+          inset: 0,
+          zIndex: 4,
+          display: "grid",
+          placeItems: "center",
+          background: "radial-gradient(circle at 50% 50%, #0b1020 0%, #03050a 70%)",
+          color: "rgba(233,204,133,0.85)",
+          fontSize: 13,
+          letterSpacing: 0.6,
+          opacity: mapReady ? 0 : 1,
+          transition: "opacity 0.7s ease",
+          pointerEvents: mapReady ? "none" : "auto",
+        }}
+      >
+        <span style={{ display: "grid", justifyItems: "center", gap: 12 }}>
+          <span
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 34,
+              border: "2px solid rgba(233,204,133,0.25)",
+              borderTopColor: "rgba(233,204,133,0.9)",
+              animation: "t-spin 0.9s linear infinite",
+            }}
+          />
+          Dünya yükleniyor…
+        </span>
+      </div>
+
       <MapGL
         ref={(r) => {
           mapRef.current = r;
@@ -963,6 +1007,7 @@ export default function MapView(props: MapViewProps) {
               data={parcelShapesGeo}
               promoteId="id"
             />
+            <ParcelPriceMarkers items={parcelItems} selectedId={props.selected?.id ?? null} onPick={handleParcelClick} />
           </>
         )}
 

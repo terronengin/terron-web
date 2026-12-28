@@ -50,7 +50,7 @@ export function PropertyDetailPanel({ property, pricingScope }: { property: Prop
           flexDirection: "column",
           gap: 6,
           paddingBottom: 8,
-          borderBottom: "1px solid rgba(255,255,255,0.06)",
+          borderBottom: "1px solid var(--t-line)",
         }}
       >
         {isVisibleOnExplorer(selected) ? (
@@ -61,8 +61,8 @@ export function PropertyDetailPanel({ property, pricingScope }: { property: Prop
                 fontWeight: 900,
                 padding: "2px 6px",
                 borderRadius: 999,
-                background: "rgba(245,215,110,0.14)",
-                border: "1px solid rgba(245,215,110,0.4)",
+                background: "var(--t-accent-soft)",
+                border: "1px solid var(--t-line-2)",
               }}
             >
               Yayında
@@ -148,8 +148,8 @@ export function PropertyDetailPanel({ property, pricingScope }: { property: Prop
             style={{
               padding: "6px 6px",
               borderRadius: 10,
-              background: "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(255,255,255,0.08)",
+              background: "var(--t-surface-2)",
+              border: "1px solid var(--t-line)",
             }}
           >
             <div style={{ fontSize: 9, opacity: 0.62, fontWeight: 700, letterSpacing: 0.2 }}>{label}</div>
@@ -175,8 +175,8 @@ export function PropertyDetailPanel({ property, pricingScope }: { property: Prop
             marginTop: 8,
             padding: "8px 8px",
             borderRadius: 12,
-            background: "rgba(245,215,110,0.07)",
-            border: "1px solid rgba(245,215,110,0.22)",
+            background: "var(--t-accent-soft)",
+            border: "1px solid var(--t-line-2)",
           }}
         >
           <div style={{ fontSize: 9, opacity: 0.72, fontWeight: 800, letterSpacing: 0.3 }}>Yatırım tezi</div>
@@ -212,8 +212,8 @@ export function PropertyDetailPanel({ property, pricingScope }: { property: Prop
           marginTop: 8,
           padding: 8,
           borderRadius: 12,
-          background: "rgba(255,255,255,0.04)",
-          border: "1px solid rgba(255,255,255,0.10)",
+          background: "var(--t-surface-2)",
+          border: "1px solid var(--t-line)",
           maxHeight: "min(200px, 30vh)",
           overflowY: "auto",
         }}
@@ -227,8 +227,8 @@ export function PropertyDetailPanel({ property, pricingScope }: { property: Prop
                   lineHeight: 1.45,
                   padding: 8,
                   borderRadius: 10,
-                  background: "rgba(245,215,110,0.08)",
-                  border: "1px solid rgba(245,215,110,0.2)",
+                  background: "var(--t-accent-soft)",
+                  border: "1px solid var(--t-line-2)",
                 }}
               >
                 <div style={{ fontSize: 9, opacity: 0.7, fontWeight: 800, marginBottom: 4 }}>Yatırım özeti</div>
@@ -315,15 +315,15 @@ export function PropertyDetailPanel({ property, pricingScope }: { property: Prop
           marginTop: 8,
           padding: 8,
           borderRadius: 12,
-          background: "rgba(255,255,255,0.04)",
-          border: "1px solid rgba(255,255,255,0.08)",
+          background: "var(--t-surface-2)",
+          border: "1px solid var(--t-line)",
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 10, opacity: 0.7 }}>Doluluk</span>
           <span style={{ fontSize: 11, fontWeight: 900 }}>{soldPct.toFixed(1)}%</span>
         </div>
-        <div style={{ marginTop: 4, height: 5, borderRadius: 999, overflow: "hidden", background: "rgba(255,255,255,0.07)" }}>
+        <div style={{ marginTop: 4, height: 5, borderRadius: 999, overflow: "hidden", background: "var(--t-line)" }}>
           <div
             style={{
               width: `${Math.max(0, Math.min(100, soldPct))}%`,
@@ -353,16 +353,16 @@ function MiniBars(props: { title: string; values: number[]; suffix?: string }) {
               style={{
                 height: 6,
                 borderRadius: 999,
-                background: "rgba(255,255,255,0.08)",
+                background: "var(--t-surface-3)",
                 overflow: "hidden",
-                border: "1px solid rgba(255,255,255,0.08)",
+                border: "1px solid var(--t-line)",
               }}
             >
               <div
                 style={{
                   width: `${Math.max(0, Math.min(100, v))}%`,
                   height: "100%",
-                  background: "linear-gradient(90deg, rgba(245,215,110,0.75), rgba(245,215,110,0.95))",
+                  background: "var(--t-accent)",
                 }}
               />
             </div>
@@ -499,9 +499,9 @@ function tabBtn(active: boolean): React.CSSProperties {
   return {
     padding: "10px 12px",
     borderRadius: 12,
-    background: active ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)",
-    border: active ? "1px solid rgba(255,255,255,0.18)" : "1px solid rgba(255,255,255,0.10)",
-    color: "white",
+    background: active ? "var(--t-surface-3)" : "var(--t-surface-2)",
+    border: active ? "1px solid var(--t-line-2)" : "1px solid var(--t-line)",
+    color: "var(--t-text)",
     fontSize: 12,
     fontWeight: 900,
     cursor: "pointer",
@@ -511,8 +511,8 @@ function tabBtn(active: boolean): React.CSSProperties {
 const miniInfoCard: React.CSSProperties = {
   padding: 10,
   borderRadius: 14,
-  background: "rgba(255,255,255,0.04)",
-  border: "1px solid rgba(255,255,255,0.10)",
+  background: "var(--t-surface-2)",
+  border: "1px solid var(--t-line)",
 };
 
 const miniInfoLabel: React.CSSProperties = { fontSize: 11, opacity: 0.7, fontWeight: 800 };

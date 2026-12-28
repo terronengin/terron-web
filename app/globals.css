@@ -154,6 +154,12 @@ textarea,
   animation: t-fade-up 0.35s ease both;
 }
 
+@keyframes t-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes t-shimmer {
   0% {
     background-position: -400px 0;

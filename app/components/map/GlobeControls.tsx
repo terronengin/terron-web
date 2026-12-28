@@ -34,7 +34,7 @@ const btn: React.CSSProperties = {
   padding: "0 12px",
   border: "none",
   background: "transparent",
-  color: "rgba(255,255,255,0.72)",
+  color: "var(--t-text-2)",
   fontSize: 12,
   fontWeight: 700,
   cursor: "pointer",
@@ -73,10 +73,10 @@ export function GlobeControls({
           gap: 2,
           padding: 3,
           borderRadius: 13,
-          background: "rgba(8,11,18,0.72)",
-          border: "1px solid rgba(255,255,255,0.10)",
+          background: "color-mix(in srgb, var(--t-surface) 86%, transparent)",
+          border: "1px solid var(--t-line)",
           backdropFilter: "blur(14px)",
-          boxShadow: "0 10px 30px rgba(0,0,0,0.35)",
+          boxShadow: "var(--t-shadow)",
         }}
       >
         {(Object.keys(GLOBE_STYLES) as GlobeStyleKey[]).map((k) => (
@@ -85,8 +85,8 @@ export function GlobeControls({
             onClick={() => onStyle(k)}
             style={{
               ...btn,
-              background: styleKey === k ? "rgba(227,195,119,0.16)" : "transparent",
-              color: styleKey === k ? "#E9CC85" : btn.color,
+              background: styleKey === k ? "var(--t-accent-soft)" : "transparent",
+              color: styleKey === k ? "var(--t-accent)" : btn.color,
             }}
           >
             {GLOBE_STYLES[k].label}
@@ -99,8 +99,8 @@ export function GlobeControls({
           gap: 2,
           padding: 3,
           borderRadius: 13,
-          background: "rgba(8,11,18,0.72)",
-          border: "1px solid rgba(255,255,255,0.10)",
+          background: "color-mix(in srgb, var(--t-surface) 86%, transparent)",
+          border: "1px solid var(--t-line)",
           backdropFilter: "blur(14px)",
         }}
       >

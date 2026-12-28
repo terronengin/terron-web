@@ -247,6 +247,13 @@ export type InvestmentDeriveInput = {
   available_m2?: number | null;
   sold_m2?: number | null;
   price_per_m2?: number | null;
+  /** Veritabanında kayıtlı değerler varsa model tahmini yerine bunlar kullanılır (metinler de bunlarla yazılır). */
+  known?: {
+    development_score?: number | null;
+    risk_score?: number | null;
+    last_30d_change?: number | null;
+    expected_annual_return?: number | null;
+  };
 };
 
 /** Keşif filtresi: imarlı / imarsız / bilinmiyor */
@@ -359,14 +366,25 @@ export function derivePropertyInvestment(input: InvestmentDeriveInput): Investme
     ((100 - risk) / 100) * 7.5 +
     profile.demand * 4 +
     r() * 3.2;
-  const expected_annual_return = Math.round(clamp(retBase, 6, 26) * 10) / 10;
+  const expected_annual_return_model = Math.round(clamp(retBase, 6, 26) * 10) / 10;
 
   const trend =
     profile.volatility * 9 * rSigned() +
     (profile.tourism - 0.35) * 3 * rSigned() +
     (dev - 55) * 0.045 +
     rSigned() * 1.8;
-  const last_30d_change = Math.round(clamp(trend, -4.5, 7.5) * 10) / 10;
+  let last_30d_change = Math.round(clamp(trend, -4.5, 7.5) * 10) / 10;
+  let expected_annual_return = expected_annual_return_model;
+
+  // Kayıtlı değerler tahminin önüne geçer: panel, fiyat ve açıklama metni aynı sayıları söylesin.
+  const k = input.known;
+  const fin = (v: unknown) => v != null && Number.isFinite(Number(v));
+  if (k) {
+    if (fin(k.development_score)) dev = Number(k.development_score);
+    if (fin(k.risk_score)) risk = Number(k.risk_score);
+    if (fin(k.last_30d_change)) last_30d_change = Number(k.last_30d_change);
+    if (fin(k.expected_annual_return)) expected_annual_return = Number(k.expected_annual_return);
+  }
 
   const zoningWeights = ZONING_OPTIONS.map((_, i) => {
     let w = 1;
