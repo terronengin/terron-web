@@ -200,14 +200,30 @@ export default function MapView(props: MapViewProps) {
     setTimeout(go, 6000);
   }
 
+  /** Dünya / Türkiye düğmeleri: seçili bölge-il-ilçe-parsel seviyesini sıfırlayıp en üst seviyeye döner. */
+  function resetHierarchy() {
+    clearPolyHover();
+    setSelectedPolyId(null);
+    setPickedRegion("");
+    setPickedCity("");
+    setPickedDistrict("");
+    setPickedNeighborhood("");
+    props.onSetCity?.("");
+    props.onSetDistrict?.("");
+    props.onSetNeighborhood?.("");
+    setLevel("region");
+  }
+
   function showWorld() {
     stopIntro();
+    resetHierarchy();
     const m = nativeMap();
     m?.flyTo({ center: [MAP_CENTER_LNG, 28], zoom: 1.35, pitch: 0, bearing: 0, duration: 2600, essential: true });
   }
 
   function showTurkey() {
     stopIntro();
+    resetHierarchy();
     const m = nativeMap();
     m?.flyTo({ center: [MAP_CENTER_LNG, MAP_CENTER_LAT], zoom: MAP_ZOOM, pitch: 0, bearing: 0, duration: 2600, essential: true });
   }
