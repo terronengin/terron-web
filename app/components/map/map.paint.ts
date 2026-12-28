@@ -73,7 +73,7 @@ export function lineGlowPaint(selectedPolyId: string | null) {
       "rgba(245,215,110,0.82)",
       ["boolean", ["feature-state", "hover"], false],
       "rgba(245,215,110,0.62)",
-      "rgba(201,162,39,0.22)",
+      "rgba(201,162,39,0.38)",
     ],
     "line-width": [
       "case",
@@ -96,15 +96,15 @@ export function lineOutPaint(selectedPolyId: string | null) {
       "rgba(255,240,180,0.92)",
       ["boolean", ["feature-state", "hover"], false],
       "rgba(245,215,110,0.85)",
-      "rgba(245,215,110,0.44)",
+      "rgba(250,224,140,0.78)",
     ],
     "line-width": [
       "case",
       ["==", ["get", "id"], selectedPolyId ?? ""],
       1.8,
       ["boolean", ["feature-state", "hover"], false],
-      1.45,
-      0.9,
+      1.6,
+      1.15,
     ],
     "line-opacity": 1,
   } as Record<string, unknown>;

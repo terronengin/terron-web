@@ -138,8 +138,8 @@ export default function MapView(props: MapViewProps) {
       if (introRef.current.raf != null) cancelAnimationFrame(introRef.current.raf);
       introRef.current.raf = null;
       introRef.current.done = true;
-      m.flyTo({ center: [MAP_CENTER_LNG, MAP_CENTER_LAT], zoom: MAP_ZOOM, duration: 4200, curve: 1.6, essential: true });
-    }, 2600);
+      m.flyTo({ center: [MAP_CENTER_LNG, MAP_CENTER_LAT], zoom: MAP_ZOOM, duration: 3200, curve: 1.5, essential: true });
+    }, 1800);
     const cancel = () => {
       if (!introRef.current.done) stopIntro();
     };
@@ -158,6 +158,35 @@ export default function MapView(props: MapViewProps) {
     },
     []
   );
+
+  /** Uydu görüntüsünü hafif koyulaştır/doygunluğunu azalt: altın sınırlar ve baloncuklar öne çıksın. */
+  function tuneStyle() {
+    const m = nativeMap();
+    if (!m) return;
+    try {
+      for (const layer of m.getStyle()?.layers ?? []) {
+        // Uydu katmanındaki sarı yol ağı altın il/ilçe sınırlarıyla karışıyor: yolları gizle,
+        // yer adları kalsın. (Kendi katmanlarımızın id'leri "road" içermiyor.)
+        if (/road|bridge|tunnel|aeroway|transit/.test(layer.id) && layer.type !== "raster") {
+          m.setLayoutProperty(layer.id, "visibility", "none");
+        }
+        if (layer.type === "raster") {
+          m.setPaintProperty(layer.id, "raster-saturation", -0.35);
+          m.setPaintProperty(layer.id, "raster-brightness-max", 0.62);
+          m.setPaintProperty(layer.id, "raster-contrast", 0.08);
+        }
+      }
+    } catch {
+      /* stil henüz hazır değil */
+    }
+  }
+
+  function onMapLoad() {
+    const m = nativeMap();
+    tuneStyle();
+    m?.on("style.load", tuneStyle);
+    startIntro();
+  }
 
   function showWorld() {
     stopIntro();
@@ -880,7 +909,7 @@ export default function MapView(props: MapViewProps) {
         initialViewState={{ longitude: MAP_CENTER_LNG - 40, latitude: 24, zoom: 1.35 }}
         minZoom={0.8}
         maxZoom={18}
-        onLoad={startIntro}
+        onLoad={onMapLoad}
         onClick={onMapClick}
         onMouseMove={onMouseMove}
         onMouseLeave={onMouseLeave}
