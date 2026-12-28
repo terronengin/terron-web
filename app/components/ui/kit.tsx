@@ -296,8 +296,8 @@ export function AreaChart({
           <>
             <line x1={xs(markerIndex)} x2={xs(markerIndex)} y1={top} y2={height} stroke="var(--t-accent)" strokeDasharray="3 3" />
             <circle cx={xs(markerIndex)} cy={ys(values[markerIndex]!)} r={4} fill="var(--t-accent)" />
-            {markerLabel ? (
-              <text x={Math.min(xs(markerIndex) - 6, w - 6)} y={top + 2} textAnchor="end" fontSize={11} fill="var(--t-accent)" fontWeight={600}>
+            {markerLabel && markerIndex < values.length - 6 ? (
+              <text x={xs(markerIndex) + 6} y={top + 10} textAnchor="start" fontSize={11} fill="var(--t-accent)" fontWeight={600}>
                 {markerLabel}
               </text>
             ) : null}

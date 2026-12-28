@@ -2,7 +2,6 @@
 
 import React from "react";
 import { formatTRY } from "../../lib/wallet";
-import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
  * FAZ 1 ACİL DURDURMA: Bu pencere eskiden ödemesiz "Para Yatır" ve IBAN'a çekim talebi
@@ -21,18 +20,25 @@ export function WalletModal({
   /** Faz 1'de kullanılmıyor; çağıran bileşenler bozulmasın diye duruyor. */
   onBalanceChange?: (v: number) => void;
 }) {
-  const { t } = useI18n();
-
   if (!open) return null;
+
+  const steps = [
+    "Destek ekibinden Terron hesap bilgilerini isteyin.",
+    "Havaleyi yaparken açıklamaya hesabınızın e-posta adresini yazın.",
+    "Ödeme kontrol edilip onaylanınca bakiyenize eklenir.",
+  ];
 
   return (
     <div
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
       style={{
         position: "fixed",
         inset: 0,
         zIndex: 200,
         background: "rgba(0,0,0,0.5)",
+        backdropFilter: "blur(4px)",
         display: "flex",
         alignItems: "flex-start",
         justifyContent: "center",
@@ -41,31 +47,34 @@ export function WalletModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
+        className="t-fade-up"
         style={{
           width: "100%",
-          maxWidth: 380,
-          borderRadius: 18,
-          background: "rgba(9,14,26,0.98)",
-          border: "1px solid rgba(255,255,255,0.1)",
-          boxShadow: "0 24px 60px rgba(0,0,0,0.5)",
-          padding: 16,
+          maxWidth: 400,
+          borderRadius: 22,
+          background: "var(--t-surface)",
+          border: "1px solid var(--t-line-2)",
+          boxShadow: "var(--t-shadow)",
+          color: "var(--t-text)",
+          padding: 20,
           maxHeight: "80vh",
           overflowY: "auto",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-          <div style={{ fontSize: 11, opacity: 0.5, fontWeight: 700, letterSpacing: 0.3 }}>
-            {t("profile.walletBalance")}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ fontSize: 11.5, color: "var(--t-text-3)", fontWeight: 600, letterSpacing: 0.6, textTransform: "uppercase" }}>
+            Kullanılabilir bakiye
           </div>
           <button
             onClick={onClose}
+            aria-label="Kapat"
             style={{
-              width: 26,
-              height: 26,
-              borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.06)",
-              color: "white",
+              width: 30,
+              height: 30,
+              borderRadius: 10,
+              border: "1px solid var(--t-line-2)",
+              background: "var(--t-surface-2)",
+              color: "var(--t-text)",
               cursor: "pointer",
               fontSize: 13,
             }}
@@ -73,29 +82,43 @@ export function WalletModal({
             ✕
           </button>
         </div>
-        <div style={{ fontSize: 26, fontWeight: 800, marginBottom: 14, color: "#F5D76E" }}>
+        <div className="t-num" style={{ fontSize: 32, fontWeight: 700, letterSpacing: -0.8, margin: "6px 0 16px" }}>
           {balance != null ? `₺${formatTRY(balance)}` : "—"}
         </div>
 
-        <div
-          style={{
-            borderRadius: 12,
-            border: "1px solid rgba(245,215,110,0.3)",
-            background: "rgba(245,215,110,0.06)",
-            padding: 12,
-            fontSize: 12.5,
-            lineHeight: 1.55,
-          }}
-        >
-          <div style={{ fontWeight: 800, marginBottom: 6 }}>Para yatırma ve çekme geçici olarak kapalı</div>
-          <div style={{ opacity: 0.8 }}>
-            Bakiye yükleme şu an yalnızca banka havalesi ve admin onayıyla yapılıyor. Havale bilgileri ve
-            para çekme talepleri için lütfen destek ekibiyle iletişime geçin. Havale açıklamasına hesabınızın
-            e-posta adresini yazmayı unutmayın.
+        <div style={{ borderRadius: 16, border: "1px solid var(--t-line)", background: "var(--t-surface-2)", padding: 14 }}>
+          <div style={{ fontWeight: 650, fontSize: 14 }}>Bakiye yükleme: banka havalesi</div>
+          <div style={{ fontSize: 12.5, color: "var(--t-text-2)", marginTop: 4, lineHeight: 1.5 }}>
+            Kartla ödeme henüz yok. Bakiye, havaleniz kontrol edildikten sonra yüklenir.
           </div>
+          <ol style={{ margin: "12px 0 0", padding: 0, listStyle: "none", display: "grid", gap: 10 }}>
+            {steps.map((s, i) => (
+              <li key={i} style={{ display: "flex", gap: 10, fontSize: 13, lineHeight: 1.45 }}>
+                <span
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 7,
+                    flexShrink: 0,
+                    background: "var(--t-accent-soft)",
+                    color: "var(--t-accent)",
+                    display: "grid",
+                    placeItems: "center",
+                    fontWeight: 700,
+                    fontSize: 12,
+                  }}
+                >
+                  {i + 1}
+                </span>
+                <span>{s}</span>
+              </li>
+            ))}
+          </ol>
         </div>
 
-        <p style={{ margin: "14px 0 0", fontSize: 10.5, opacity: 0.45, lineHeight: 1.5 }}>{t("profile.walletDisclaimer")}</p>
+        <div style={{ fontSize: 12.5, color: "var(--t-text-2)", marginTop: 14, lineHeight: 1.5 }}>
+          <strong style={{ color: "var(--t-text)" }}>Para çekme:</strong> Destek ekibine talep iletin; adınıza kayıtlı banka hesabına gönderilir.
+        </div>
       </div>
     </div>
   );

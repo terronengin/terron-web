@@ -67,21 +67,21 @@ export function TopBar() {
         alignItems: "center",
         gap: 10,
         padding: "calc(9px + env(safe-area-inset-top, 0px)) 14px 9px",
-        background: "rgba(9,12,20,0.94)",
-        borderBottom: "1px solid rgba(255,255,255,0.07)",
+        background: "color-mix(in srgb, var(--t-bg) 92%, transparent)",
+        borderBottom: "1px solid var(--t-line)",
         backdropFilter: "blur(12px)",
       }}
     >
       <div
         style={{
-          fontSize: 14.5,
+          fontSize: 16,
           fontWeight: 700,
           letterSpacing: 0.5,
-          color: "rgba(255,255,255,0.94)",
+          color: "var(--t-text)",
           flexShrink: 0,
         }}
       >
-        Terron<span style={{ color: "#F5D76E" }}>.</span>
+        Terron<span style={{ color: "var(--t-accent)" }}>.</span>
       </div>
 
       <div style={{ flex: 1 }} />
@@ -91,11 +91,11 @@ export function TopBar() {
         style={{
           fontSize: 12.5,
           fontWeight: 700,
-          color: "rgba(245,215,110,0.92)",
-          padding: "5px 10px",
+          color: "var(--t-text)",
+          padding: "6px 12px",
           borderRadius: 10,
-          background: "rgba(255,255,255,0.04)",
-          border: "1px solid rgba(255,255,255,0.08)",
+          background: "var(--t-surface)",
+          border: "1px solid var(--t-line-2)",
           whiteSpace: "nowrap",
           flexShrink: 0,
           fontVariantNumeric: "tabular-nums",
@@ -120,12 +120,12 @@ export function TopBar() {
           height: 30,
           borderRadius: 9,
           overflow: "hidden",
-          background: "rgba(255,255,255,0.06)",
-          border: "1px solid rgba(255,255,255,0.12)",
+          background: "var(--t-surface-2)",
+          border: "1px solid var(--t-line-2)",
           display: "grid",
           placeItems: "center",
           fontWeight: 700,
-          color: "white",
+          color: "var(--t-text)",
           flexShrink: 0,
           cursor: "pointer",
           padding: 0,

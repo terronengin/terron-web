@@ -119,7 +119,7 @@ function TabButton({
         background: "transparent",
         border: "none",
         cursor: "pointer",
-        color: active ? "#F5D76E" : "rgba(255,255,255,0.55)",
+        color: active ? "var(--t-accent)" : "var(--t-text-3)",
       }}
     >
       <Icon size={22} active={active} />
@@ -130,7 +130,7 @@ function TabButton({
           width: active ? 16 : 0,
           height: 2.5,
           borderRadius: 2,
-          background: "#F5D76E",
+          background: "var(--t-accent)",
           transition: "width 0.18s ease",
         }}
       />
@@ -147,19 +147,19 @@ function AddFab({ onClick, label }: { onClick: () => void; label: string }) {
         title={label}
         style={{
           position: "absolute",
-          top: -12,
-          width: 38,
-          height: 38,
+          top: -14,
+          width: 44,
+          height: 44,
           borderRadius: 13,
-          background: "linear-gradient(135deg, #C9A227, #F5D76E, #B8860B)",
-          border: "2.5px solid #070B14",
-          boxShadow: "0 6px 16px rgba(212,175,55,0.4)",
+          background: "var(--t-accent)",
+          border: "3px solid var(--t-bg)",
+          boxShadow: "0 8px 20px rgba(0,0,0,0.25)",
           display: "grid",
           placeItems: "center",
           cursor: "pointer",
         }}
       >
-        <span style={{ fontSize: 18, fontWeight: 900, color: "#111", lineHeight: 1 }}>+</span>
+        <span style={{ fontSize: 20, fontWeight: 600, color: "var(--t-accent-ink)", lineHeight: 1 }}>+</span>
       </button>
     </div>
   );
@@ -189,8 +189,8 @@ export function BottomTabBar() {
         zIndex: 30,
         display: "flex",
         alignItems: "stretch",
-        background: "rgba(10,14,24,0.97)",
-        borderTop: "1px solid rgba(255,255,255,0.08)",
+        background: "color-mix(in srgb, var(--t-bg) 92%, transparent)",
+        borderTop: "1px solid var(--t-line)",
         backdropFilter: "blur(14px)",
         paddingBottom: "env(safe-area-inset-bottom, 0px)",
       }}
