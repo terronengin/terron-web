@@ -16,6 +16,7 @@ import {
   MAP_CENTER_LAT,
   MAP_CENTER_LNG,
   MAP_ZOOM,
+  zoomToFitTurkey,
   POLY_SOURCES,
   SRC_PARCEL_HITAREA,
   SRC_PARCEL_SHAPES,
@@ -139,7 +140,7 @@ export default function MapView(props: MapViewProps) {
       if (introRef.current.raf != null) cancelAnimationFrame(introRef.current.raf);
       introRef.current.raf = null;
       introRef.current.done = true;
-      m.flyTo({ center: [MAP_CENTER_LNG, MAP_CENTER_LAT], zoom: MAP_ZOOM, duration: 3200, curve: 1.5, essential: true });
+      m.flyTo({ center: [MAP_CENTER_LNG, MAP_CENTER_LAT], zoom: zoomToFitTurkey(MAP_ZOOM, m.getContainer().clientWidth), duration: 3200, curve: 1.5, essential: true });
     }, 1800);
     const cancel = () => {
       if (!introRef.current.done) stopIntro();
@@ -185,6 +186,11 @@ export default function MapView(props: MapViewProps) {
   /* Uydu görüntüsü gelmeden küre kara görünüyordu: perdeyi ilk "idle"a (karolar yüklendi) kadar tut,
      dönüşü de o an başlat. Ağ yavaşsa 6 sn sonra yine de aç. */
   const [mapReady, setMapReady] = useState(false);
+  // Harita stili hiç yüklenmese bile (ağ hatası vb.) perde ekranı sonsuza kadar kapatmasın.
+  useEffect(() => {
+    const t = window.setTimeout(() => setMapReady(true), 12000);
+    return () => window.clearTimeout(t);
+  }, []);
   function onMapLoad() {
     const m = nativeMap();
     tuneStyle();
@@ -225,7 +231,7 @@ export default function MapView(props: MapViewProps) {
     stopIntro();
     resetHierarchy();
     const m = nativeMap();
-    m?.flyTo({ center: [MAP_CENTER_LNG, MAP_CENTER_LAT], zoom: MAP_ZOOM, pitch: 0, bearing: 0, duration: 2600, essential: true });
+    m?.flyTo({ center: [MAP_CENTER_LNG, MAP_CENTER_LAT], zoom: zoomToFitTurkey(MAP_ZOOM, m.getContainer().clientWidth), pitch: 0, bearing: 0, duration: 2600, essential: true });
   }
 
   function changeGlobeStyle(k: GlobeStyleKey) {

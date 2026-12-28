@@ -181,3 +181,14 @@ textarea,
     animation: none;
   }
 }
+
+/* Telefonda harita "neredesiniz" kutusu sağ üstteki Uydu/Dünya düğmelerinin altına girmesin: sol alta al. */
+@media (max-width: 640px) {
+  div.t-map-where {
+    top: auto !important;
+    bottom: 14px;
+    left: 12px !important;
+    transform: none !important;
+    max-width: calc(100% - 84px) !important;
+  }
+}

@@ -1,3 +1,4 @@
+import { zoomToFitTurkey } from "./map.config";
 import type { RefObject } from "react";
 import type { FeatureCollection } from "geojson";
 import type { MapRef } from "react-map-gl/mapbox";
@@ -136,7 +137,7 @@ export function useMapCamera(
     markFocus(key);
     map.flyTo({
       center: TURKEY_CENTER,
-      zoom: TURKEY_ZOOM,
+      zoom: zoomToFitTurkey(TURKEY_ZOOM, map.getContainer().clientWidth),
       pitch: 0,
       bearing: 0,
       duration: FIT_DURATION,

@@ -3,6 +3,16 @@ export const MAP_CENTER_LNG = 35.2;
 export const MAP_CENTER_LAT = 39.1;
 export const MAP_ZOOM = 4.05;
 
+/**
+ * Dar ekranda (telefon) Türkiye'nin tamamı (~19° boylam) sığsın diye yakınlığı ekrana göre düşürür.
+ * Geniş ekranda verilen değer aynen kalır.
+ */
+export function zoomToFitTurkey(baseZoom: number, widthPx?: number): number {
+  const w = widthPx ?? (typeof window !== "undefined" ? window.innerWidth : 1280);
+  const fit = Math.log2((w * 0.9 * 360) / (19 * 512));
+  return Math.min(baseZoom, fit);
+}
+
 /** Geçerli TR arsa aralığı (derece) */
 export const TR_LAT_MIN = 35;
 export const TR_LAT_MAX = 43;

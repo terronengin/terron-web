@@ -12,6 +12,7 @@ export type MapOverlayPanelProps = {
 export function MapOverlayPanel({ title, breadcrumb, subtitle, showBack, onBack }: MapOverlayPanelProps) {
   return (
     <div
+      className="t-map-where"
       style={{
         position: "absolute",
         top: 12,
