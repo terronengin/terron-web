@@ -5,20 +5,23 @@ import type { PropertyRow } from "@/lib/terron/propertyRow";
 import { executePropertyBuy, getActiveBuyQuote } from "@/lib/buyFlow";
 import { invalidatePropertiesCache } from "@/lib/propertiesCache";
 import { ensureAndLoadWallet, WALLET_CHANGED_EVENT } from "@/lib/wallet";
-import { availableM2, priceBreakdown, priceSeries, soldRatio } from "@/lib/ui/marketData";
+import { availableM2, priceAtFill, priceBreakdown, priceCurve, soldRatio } from "@/lib/ui/marketData";
 import { AreaChart, Badge, Button, Delta, Divider, Eyebrow, FillBar, fmtM2, fmtTRY, ParcelGrid, Pill, Row } from "../ui/kit";
 
-const PERIODS = [
-  { key: "1h", label: "1H", days: 7 },
-  { key: "1a", label: "1A", days: 30 },
-  { key: "3a", label: "3A", days: 90 },
-  { key: "1y", label: "1Y", days: 365 },
-] as const;
-
-function dayLabel(daysAgo: number) {
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  return d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+function CurveStat({ label, value, delta }: { label: string; value: string; delta?: number }) {
+  return (
+    <div style={{ borderRadius: 12, background: "var(--t-surface)", border: "1px solid var(--t-line)", padding: "8px 10px", minWidth: 0 }}>
+      <div style={{ fontSize: 11, color: "var(--t-text-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</div>
+      <div className="t-num" style={{ fontSize: 14, fontWeight: 650, marginTop: 2 }}>
+        {value}
+      </div>
+      {delta != null ? (
+        <div className="t-num" style={{ fontSize: 11.5, color: delta >= 0 ? "var(--t-up)" : "var(--t-down)", marginTop: 1 }}>
+          {delta >= 0 ? "+" : "−"}%{Math.abs(delta).toFixed(1).replace(".", ",")}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export function PropertyDetail({
@@ -35,7 +38,6 @@ export function PropertyDetail({
   onClose?: () => void;
 }) {
   const p = property;
-  const [days, setDays] = useState<number>(90);
   const [m2Str, setM2Str] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -63,11 +65,15 @@ export function PropertyDetail({
     };
   }, []);
 
-  const series = useMemo(() => priceSeries(p, regionDemand, days), [p, regionDemand, days]);
-  const labels = useMemo(() => series.map((_, i) => dayLabel(series.length - 1 - i)), [series]);
-  const periodPct = series.length > 1 ? (series[series.length - 1]! / series[0]! - 1) * 100 : 0;
   const bd = useMemo(() => priceBreakdown(p), [p]);
   const fill = soldRatio(p);
+  const curve = useMemo(() => priceCurve(p, 41), [p]);
+  const curveValues = curve.map((c) => c.price);
+  const curveLabels = curve.map((c) => `%${Math.round(c.fill * 100)} dolu`);
+  const nowIdx = Math.round(fill * (curve.length - 1));
+  const at50 = priceAtFill(p, Math.max(0.5, fill));
+  const atFull = priceAtFill(p, 1);
+  const trend30 = Number(p.last_30d_change ?? 0);
 
   const m2 = Math.max(0, Math.floor(Number(m2Str.replace(",", ".")) || 0));
   const { quote } = getActiveBuyQuote({ property: p, m2, budgetGross: 0, userId: userId ?? "global" });
@@ -136,18 +142,48 @@ export function PropertyDetail({
           <span className="t-num" style={{ fontSize: 34, fontWeight: 700, letterSpacing: -1 }}>
             ₺{fmtTRY(bd.price, 2)}
           </span>
-          <Delta value={periodPct} size={14} soft />
-          <span style={{ fontSize: 12, color: "var(--t-text-3)" }}>son {PERIODS.find((x) => x.days === days)?.label}</span>
+          <Delta value={trend30} size={14} soft />
+          <span style={{ fontSize: 12, color: "var(--t-text-3)" }}>bölge eğilimi · 30 gün</span>
         </div>
-        <div style={{ marginTop: 12 }}>
-          <AreaChart values={series} labels={labels} height={170} format={(v) => `₺${fmtTRY(v, 2)}`} />
-        </div>
-        <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
-          {PERIODS.map((x) => (
-            <Pill key={x.key} active={days === x.days} onClick={() => setDays(x.days)}>
-              {x.label}
-            </Pill>
-          ))}
+
+        <div
+          style={{
+            marginTop: 14,
+            borderRadius: 18,
+            border: "1px solid var(--t-line)",
+            background: "var(--t-surface-2)",
+            padding: "14px 14px 10px",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+            <div style={{ fontSize: 14, fontWeight: 650 }}>Fiyat eğrisi</div>
+            <div style={{ fontSize: 11.5, color: "var(--t-text-3)" }}>arsa doldukça m² fiyatı</div>
+          </div>
+          <div style={{ marginTop: 10 }}>
+            <AreaChart
+              values={curveValues}
+              labels={curveLabels}
+              height={150}
+              color="var(--t-accent)"
+              markerIndex={nowIdx}
+              markerLabel="Şu an"
+              format={(v) => `₺${fmtTRY(v, 0)}`}
+            />
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--t-text-3)", marginTop: 4 }}>
+            <span>%0 dolu</span>
+            <span>%50</span>
+            <span>%100 dolu</span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, marginTop: 12 }}>
+            <CurveStat label={`Şu an · %${(fill * 100).toFixed(1).replace(".", ",")}`} value={`₺${fmtTRY(bd.price)}`} />
+            <CurveStat label={fill < 0.5 ? "%50 dolarsa" : "Biraz daha dolarsa"} value={`₺${fmtTRY(at50)}`} delta={(at50 / bd.price - 1) * 100} />
+            <CurveStat label="Tamamen dolarsa" value={`₺${fmtTRY(atFull)}`} delta={(atFull / bd.price - 1) * 100} />
+          </div>
+          <div style={{ fontSize: 11.5, color: "var(--t-text-3)", marginTop: 10, lineHeight: 1.5 }}>
+            Eğri, sunucudaki fiyat formülünün aynısıdır: m² satıldıkça talep artar, fiyat yükselir. Gelecek için garanti değildir;
+            satışlar olmazsa fiyat yerinde kalır.
+          </div>
         </div>
       </div>
 

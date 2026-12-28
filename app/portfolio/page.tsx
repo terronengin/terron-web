@@ -8,9 +8,9 @@ import { getTerronExitPricePerM2, type TerronPropertyPricingInput } from "@/lib/
 import { invalidatePropertiesCache } from "@/lib/propertiesCache";
 import { ensureAndLoadWallet, notifyWalletChanged, WALLET_CHANGED_EVENT } from "@/lib/wallet";
 import type { PropertyRow } from "@/lib/terron/propertyRow";
-import { priceSeries } from "@/lib/ui/marketData";
+import { soldRatio } from "@/lib/ui/marketData";
 import { AppShell } from "../components/AppShell";
-import { AreaChart, Badge, Button, Card, Delta, Divider, Eyebrow, fmtM2, fmtTRY, Monogram, Page, PageTitle, Pill, Row, Skeleton, Sparkline } from "../components/ui/kit";
+import { Badge, Button, Card, Delta, Divider, Eyebrow, FillBar, fmtM2, fmtTRY, Monogram, Page, PageTitle, Pill, Row, Skeleton } from "../components/ui/kit";
 
 type RealPositionRow = { id: string; property_id: string; m2: number | null; total_paid: number | null; created_at: string };
 
@@ -46,7 +46,8 @@ type UnifiedRow = {
   sellNetTry: number | null;
   sellFeeTry: number | null;
   netVsPaid: number | null;
-  series: number[];
+  /** Arsanın doluluğu (satılan m² / toplam) — fiyatı yukarı iten asıl etken. */
+  fill: number;
 };
 
 type SoldRow = {
@@ -167,7 +168,7 @@ export default function PortfolioPage() {
         currentGross = Math.round(q.grossSaleValue);
         if (paid > 0) netVsPaid = Math.round(q.netProceeds - paid);
       }
-      const series = prop ? priceSeries(prop as unknown as PropertyRow, 0, 90).map((v) => v * m2) : [];
+      const fill = prop ? soldRatio(prop as unknown as PropertyRow) : 0;
       return {
         key: `real_${r.id}`,
         positionId: r.id,
@@ -182,7 +183,7 @@ export default function PortfolioPage() {
         sellNetTry,
         sellFeeTry,
         netVsPaid,
-        series,
+        fill,
       };
     });
   }, [realRows, propById, userId]);
@@ -201,25 +202,19 @@ export default function PortfolioPage() {
     return { invested, value, net, realized, pnl: value - invested, pnlPct: invested > 0 ? ((value - invested) / invested) * 100 : 0 };
   }, [unified, soldRows]);
 
-  const valueSeries = useMemo(() => {
-    if (unified.length === 0) return [];
-    const n = Math.min(...unified.map((u) => u.series.length).filter((x) => x > 0));
-    if (!Number.isFinite(n) || n < 2) return [];
-    const out: number[] = [];
-    for (let i = 0; i < n; i++) {
-      let s = 0;
-      for (const u of unified) if (u.series.length) s += u.series[u.series.length - n + i]!;
-      out.push(s);
+  // Arsa bazında: ödenen ↔ bugünkü değer (gerçek veriler; uydurma geçmiş grafiği yok).
+  const compare = useMemo(() => {
+    const m = new Map<string, { title: string; paid: number; value: number }>();
+    for (const u of unified) {
+      const cur = m.get(u.propertyId) ?? { title: u.title, paid: 0, value: 0 };
+      cur.paid += u.totalPaid;
+      cur.value += u.currentGross ?? u.totalPaid;
+      m.set(u.propertyId, cur);
     }
-    return out;
+    const rows = Array.from(m.values()).sort((a, b) => b.value - a.value).slice(0, 5);
+    const max = Math.max(1, ...rows.map((r) => Math.max(r.paid, r.value)));
+    return { rows, max };
   }, [unified]);
-
-  const firstBuyIndex = useMemo(() => {
-    if (valueSeries.length < 2 || unified.length === 0) return undefined;
-    const first = Math.min(...unified.map((u) => new Date(u.created_at).getTime()));
-    const daysAgo = Math.max(0, Math.floor((Date.now() - first) / 86400000));
-    return Math.max(0, valueSeries.length - 1 - daysAgo);
-  }, [valueSeries, unified]);
 
   const allocation = useMemo(() => {
     const m = new Map<string, number>();
@@ -322,19 +317,37 @@ export default function PortfolioPage() {
                   </div>
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <Eyebrow style={{ marginBottom: 4 }}>Arsalarınızın değer geçmişi · 90 gün</Eyebrow>
-                  <div style={{ fontSize: 12, color: "var(--t-text-3)", marginBottom: 8 }}>
-                    Bugünkü m²’leriniz geçmiş fiyatlarla. Kesikli çizgi ilk alımınız.
+                  <Eyebrow style={{ marginBottom: 4 }}>Ödediğiniz ↔ bugünkü değer</Eyebrow>
+                  <div style={{ fontSize: 12, color: "var(--t-text-3)", marginBottom: 12 }}>
+                    Arsa başına. Fiyat, arsa doldukça (m² satıldıkça) yükselir.
                   </div>
-                  {valueSeries.length > 1 ? (
-                    <AreaChart
-                      values={valueSeries}
-                      height={170}
-                      color="var(--t-accent)"
-                      markerIndex={firstBuyIndex}
-                      markerLabel="İlk alım"
-                      format={(v) => `₺${fmtTRY(v)}`}
-                    />
+                  {compare.rows.length > 0 ? (
+                    <div style={{ display: "grid", gap: 12 }}>
+                      {compare.rows.map((r) => {
+                        const d = r.paid > 0 ? ((r.value - r.paid) / r.paid) * 100 : 0;
+                        return (
+                          <div key={r.title} style={{ minWidth: 0 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5 }}>
+                              <span style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.title}</span>
+                              <span className="t-num" style={{ color: d >= 0 ? "var(--t-up)" : "var(--t-down)", fontWeight: 600, whiteSpace: "nowrap" }}>
+                                {d >= 0 ? "+" : "−"}%{Math.abs(d).toFixed(1).replace(".", ",")}
+                              </span>
+                            </div>
+                            <div style={{ position: "relative", height: 8, marginTop: 6, borderRadius: 99, background: "var(--t-surface-2)" }}>
+                              <div style={{ position: "absolute", inset: 0, width: `${(r.value / compare.max) * 100}%`, borderRadius: 99, background: "var(--t-accent)" }} />
+                              <div
+                                title="Ödenen"
+                                style={{ position: "absolute", top: -3, bottom: -3, left: `calc(${(r.paid / compare.max) * 100}% - 1px)`, width: 2, borderRadius: 2, background: "var(--t-text)" }}
+                              />
+                            </div>
+                            <div className="t-num" style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: "var(--t-text-3)", marginTop: 4 }}>
+                              <span>Ödenen ₺{fmtTRY(r.paid)}</span>
+                              <span>Bugün ₺{fmtTRY(r.value)}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   ) : (
                     <div
                       style={{
@@ -349,7 +362,7 @@ export default function PortfolioPage() {
                         padding: 20,
                       }}
                     >
-                      İlk m²’nizi aldığınızda portföy grafiğiniz burada görünür.
+                      İlk m²’nizi aldığınızda arsalarınız burada görünür.
                     </div>
                   )}
                 </div>
@@ -421,7 +434,12 @@ export default function PortfolioPage() {
                               <Delta value={pnlPct} size={12} />
                             </div>
                           </div>
-                          <Sparkline values={r.series.slice(-31)} width={110} height={40} color="var(--t-text-3)" />
+                          <div style={{ width: 120, textAlign: "right" }}>
+                            <div style={{ fontSize: 11, color: "var(--t-text-3)", marginBottom: 5 }}>
+                              Arsa <span className="t-num">%{(r.fill * 100).toFixed(1).replace(".", ",")}</span> dolu
+                            </div>
+                            <FillBar ratio={Math.max(r.fill, 0.004)} height={5} />
+                          </div>
                         </div>
                         <Divider style={{ margin: "14px 0 8px" }} />
                         <Row label="Ödenen" value={`₺${fmtTRY(r.totalPaid)}`} />

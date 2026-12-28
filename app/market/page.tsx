@@ -7,12 +7,12 @@ import type { PropertyRow } from "@/lib/terron/propertyRow";
 import { cityDemandMap, enrich, type Enriched } from "@/lib/ui/marketData";
 import { AppShell } from "../components/AppShell";
 import { PropertyDetail } from "../components/market/PropertyDetail";
-import { Card, Delta, Eyebrow, FillBar, fmtTRY, Monogram, Page, PageTitle, Pill, Skeleton, Sparkline } from "../components/ui/kit";
+import { Card, Delta, Eyebrow, FillBar, fmtTRY, Monogram, Page, PageTitle, Pill, Skeleton } from "../components/ui/kit";
 
 type SortKey = "one" | "yukselen" | "uygun" | "dolu";
 const SORTS: { key: SortKey; label: string }[] = [
   { key: "one", label: "Öne çıkan" },
-  { key: "yukselen", label: "En çok yükselen" },
+  { key: "yukselen", label: "Eğilimi güçlü" },
   { key: "uygun", label: "Uygun m²" },
   { key: "dolu", label: "En çok talep" },
 ];
@@ -82,19 +82,9 @@ export default function MarketPage() {
 
   const selected = enriched.find((e) => e.p.id === selectedId) ?? null;
 
-  // Özet: tüm arsaların ortalama serisi = "Terron Arsa Endeksi"
-  const indexSeries = useMemo(() => {
-    if (enriched.length === 0) return [];
-    const n = Math.min(...enriched.map((e) => e.series.length));
-    const out: number[] = [];
-    for (let i = 0; i < n; i++) {
-      let s = 0;
-      for (const e of enriched) s += e.series[e.series.length - n + i]! / e.series[e.series.length - 1]!;
-      out.push((s / enriched.length) * 100);
-    }
-    return out;
-  }, [enriched]);
-  const index30 = indexSeries.length > 31 ? (indexSeries[indexSeries.length - 1]! / indexSeries[indexSeries.length - 31]! - 1) * 100 : 0;
+  // Fiyat geçmişi tablosu yok: özet, ilanların kayıtlı 30 günlük bölge eğiliminin ortalamasıdır (uydurma seri değil).
+  const index30 = enriched.length ? enriched.reduce((s, e) => s + e.change30, 0) / enriched.length : 0;
+  const totalSoldM2 = enriched.reduce((s, e) => s + Number(e.p.sold_m2 ?? 0), 0);
   const avgPrice = enriched.length ? enriched.reduce((s, e) => s + e.price, 0) / enriched.length : 0;
   const topCity = useMemo(() => {
     let best: [string, number] | null = null;
@@ -152,15 +142,12 @@ export default function MarketPage() {
         {/* Özet kartları */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12, marginBottom: 18 }}>
           <Card padding={16}>
-            <Eyebrow>Terron Arsa Endeksi · 30 gün</Eyebrow>
-            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 8, gap: 10 }}>
-              <div>
-                <div className="t-num" style={{ fontSize: 24, fontWeight: 700, color: index30 >= 0 ? "var(--t-up)" : "var(--t-down)" }}>
-                  {loading || !indexSeries.length ? "—" : `${index30 >= 0 ? "+" : ""}${index30.toFixed(2).replace(".", ",")}%`}
-                </div>
-                <div style={{ marginTop: 2, fontSize: 12.5, color: "var(--t-text-3)" }}>Tüm arsaların ortalama değer değişimi</div>
-              </div>
-              <Sparkline values={indexSeries.slice(-31)} width={110} height={40} />
+            <Eyebrow>Bölge eğilimi · 30 gün</Eyebrow>
+            <div className="t-num" style={{ fontSize: 24, fontWeight: 700, marginTop: 8, color: Math.abs(index30) < 0.05 ? "var(--t-text)" : index30 > 0 ? "var(--t-up)" : "var(--t-down)" }}>
+              {loading ? "—" : `${Math.abs(index30) < 0.05 ? "" : index30 > 0 ? "+" : "−"}%${Math.abs(index30).toFixed(1).replace(".", ",")}`}
+            </div>
+            <div style={{ marginTop: 2, fontSize: 12.5, color: "var(--t-text-3)" }}>
+              İlanların ortalaması · toplam {new Intl.NumberFormat("tr-TR").format(Math.round(totalSoldM2))} m² satıldı
             </div>
           </Card>
           <Card padding={16}>
@@ -232,7 +219,7 @@ export default function MarketPage() {
               }}
             >
               <span>Arsa</span>
-              {wide && <span>30 gün</span>}
+              {wide && <span>Doluluk</span>}
               <span style={{ textAlign: "right" }}>m² fiyatı</span>
             </div>
 
@@ -281,14 +268,17 @@ export default function MarketPage() {
                         <span style={{ display: "block", fontSize: 12, color: "var(--t-text-3)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                           {e.p.city}
                           {e.p.district ? ` · ${e.p.district}` : ""}
-                          <span className="t-num"> · %{(e.fill * 100).toFixed(1).replace(".", ",")} dolu</span>
-                        </span>
-                        <span style={{ display: "block", width: 120, marginTop: 6 }}>
-                          <FillBar ratio={Math.max(e.fill, 0.004)} height={3} />
                         </span>
                       </span>
                     </span>
-                    {wide && <Sparkline values={e.series.slice(-31)} width={90} height={30} />}
+                    {wide && (
+                      <span style={{ display: "grid", gap: 5 }}>
+                        <FillBar ratio={Math.max(e.fill, 0.004)} height={5} />
+                        <span className="t-num" style={{ fontSize: 11.5, color: "var(--t-text-3)" }}>
+                          %{(e.fill * 100).toFixed(1).replace(".", ",")}
+                        </span>
+                      </span>
+                    )}
                     <span style={{ textAlign: "right" }}>
                       <span className="t-num" style={{ display: "block", fontSize: 14.5, fontWeight: 700 }}>
                         ₺{fmtTRY(e.price)}

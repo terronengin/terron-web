@@ -71,13 +71,34 @@ export function enrich(items: PropertyRow[]): Enriched[] {
       price,
       daily: getDailyChangePct(p, SEED, rd),
       series,
-      change30: ts.changeOver(30),
+      // Fiyat geçmişi tablosu yok: "30 gün" olarak ilanın kayıtlı bölge eğilimi gösterilir (fiyat formülüne de giren değer).
+      change30: Number(p.last_30d_change ?? 0),
       change90: ts.changeOver(90),
       change365: ts.changeOver(365),
       fill: soldRatio(p),
       demand: getDemandPressure(p),
     };
   });
+}
+
+/**
+ * Fiyat eğrisi — GERÇEK formül, simülasyon değil: arsanın doluluğu (satılan m² oranı) `fill` olsaydı
+ * m² fiyatı ne olurdu? Sunucudaki terron_sale_price_per_m2 ile aynı hesap; yalnız sold_m2 değişir.
+ * Elimizde fiyat geçmişi tablosu olmadığı için "geçmiş grafiği" yerine bu gösterilir.
+ */
+export function priceAtFill(p: PropertyRow, fill: number) {
+  const total = Math.max(1, Number(p.total_area_m2 ?? 1));
+  const sold = clamp01(fill) * total;
+  return getTerronSalePricePerM2({ ...p, sold_m2: sold, available_m2: total - sold } as PropertyRow, SEED);
+}
+
+export function priceCurve(p: PropertyRow, steps = 41) {
+  const pts: { fill: number; price: number }[] = [];
+  for (let i = 0; i < steps; i++) {
+    const f = i / (steps - 1);
+    pts.push({ fill: f, price: priceAtFill(p, f) });
+  }
+  return pts;
 }
 
 /**
