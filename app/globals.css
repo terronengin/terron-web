@@ -198,6 +198,10 @@ textarea,
     transform: none !important;
     max-width: calc(100% - 84px) !important;
   }
+  /* Market satırlarındaki küçük uydu görseli: telefonda arsa adı sığsın */
+  span.t-row-thumb {
+    width: 58px !important;
+  }
 }
 
 /* Terron konum işareti: altın karo + yayılan halka (mini haritalarda) */

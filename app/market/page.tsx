@@ -234,7 +234,7 @@ export default function MarketPage() {
                     }}
                   >
                     <span style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-                      <span style={{ width: 86, flexShrink: 0 }}>
+                      <span className="t-row-thumb" style={{ width: 86, flexShrink: 0 }}>
                         <LandThumb lat={e.p.latitude} lng={e.p.longitude} width={172} height={120} zoom={14.2} radius={11} />
                       </span>
                       <span style={{ minWidth: 0 }}>
