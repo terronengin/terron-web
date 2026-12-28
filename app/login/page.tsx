@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { supabase } from "../../lib/supabaseClient";
+import { ContourBackdrop, TerronLogo } from "../components/ui/brand";
 
 const TerronHeroGlobe = dynamic(() => import("../components/login/TerronHeroGlobe"), { ssr: false });
 
@@ -184,9 +185,13 @@ export default function LoginPage() {
       }}
     >
       {/* Arka plan: dünya */}
-      {darkTheme && (
+      {darkTheme ? (
         <div aria-hidden style={{ position: "absolute", top: 0, bottom: 0, right: "-12%", width: "70%", opacity: 0.6, pointerEvents: "none" }}>
           <TerronHeroGlobe bare />
+        </div>
+      ) : (
+        <div aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+          <ContourBackdrop opacity={0.5} />
         </div>
       )}
       <div
@@ -212,9 +217,7 @@ export default function LoginPage() {
         }}
       >
         <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: 0.3 }}>
-            Terron<span style={{ color: "var(--t-accent)" }}>.</span>
-          </div>
+          <TerronLogo size={24} wordSize={23} />
           <div style={{ fontSize: 12.5, color: "var(--t-text-3)" }}>Arsada paylı yatırım</div>
         </header>
 
@@ -246,10 +249,10 @@ export default function LoginPage() {
               <span style={{ width: 6, height: 6, borderRadius: 6, background: "var(--t-accent)" }} />
               1 m²’den başlayan arsa yatırımı
             </div>
-            <h1 style={{ fontSize: "clamp(32px, 4.3vw, 50px)", lineHeight: 1.06, letterSpacing: -1.5, fontWeight: 700, margin: "18px 0 0" }}>
+            <h1 className="t-display" style={{ fontSize: "clamp(36px, 4.8vw, 60px)", lineHeight: 1.04, letterSpacing: -1.4, fontWeight: 500, margin: "18px 0 0" }}>
               <span style={{ whiteSpace: "nowrap" }}>Arsanın tamamını değil,</span>
               <br />
-              <span style={{ color: "var(--t-accent)" }}>istediğiniz kadarını</span> alın.
+              <span style={{ color: "var(--t-accent)", fontStyle: "italic" }}>istediğiniz kadarını</span> alın.
             </h1>
             <p style={{ fontSize: 16.5, lineHeight: 1.6, color: "var(--t-text-2)", margin: "16px 0 0", maxWidth: 470 }}>
               Türkiye’nin dört bir yanındaki arsalardan m² bazında pay alın, değerini haritada takip edin, dilediğinizde satın.
@@ -262,14 +265,15 @@ export default function LoginPage() {
                     style={{
                       width: 30,
                       height: 30,
-                      borderRadius: 10,
+                      borderRadius: 7,
                       flexShrink: 0,
                       display: "grid",
                       placeItems: "center",
                       fontSize: 13,
                       fontWeight: 700,
-                      background: "var(--t-accent-soft)",
-                      color: "var(--t-accent)",
+                      background: i === steps.length - 1 ? "var(--t-accent)" : "var(--t-accent-soft)",
+                      color: i === steps.length - 1 ? "var(--t-accent-ink)" : "var(--t-accent)",
+                      border: "1px solid color-mix(in srgb, var(--t-accent) 35%, transparent)",
                     }}
                   >
                     {i + 1}
@@ -343,7 +347,7 @@ export default function LoginPage() {
               {mode === "login" && (
                 <form onSubmit={signIn} style={{ display: "grid", gap: 14 }}>
                   <div>
-                    <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: -0.4 }}>Tekrar hoş geldiniz</div>
+                    <div className="t-display" style={{ fontSize: 27, fontWeight: 500, letterSpacing: -0.4 }}>Tekrar hoş geldiniz</div>
                     <div style={{ fontSize: 13.5, color: "var(--t-text-2)", marginTop: 4 }}>Hesabınıza giriş yapın.</div>
                   </div>
                   <Field label="E-posta">
@@ -392,7 +396,7 @@ export default function LoginPage() {
               {mode === "register" && (
                 <form onSubmit={signUp} style={{ display: "grid", gap: 12 }}>
                   <div>
-                    <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: -0.4 }}>Hesap oluşturun</div>
+                    <div className="t-display" style={{ fontSize: 27, fontWeight: 500, letterSpacing: -0.4 }}>Hesap oluşturun</div>
                     <div style={{ fontSize: 13.5, color: "var(--t-text-2)", marginTop: 4 }}>Bir dakikanızı alır. Üyelik ücretsizdir.</div>
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -445,7 +449,7 @@ export default function LoginPage() {
               {mode === "forgot" && (
                 <form onSubmit={resetPassword} style={{ display: "grid", gap: 14 }}>
                   <div>
-                    <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: -0.4 }}>Şifrenizi sıfırlayın</div>
+                    <div className="t-display" style={{ fontSize: 27, fontWeight: 500, letterSpacing: -0.4 }}>Şifrenizi sıfırlayın</div>
                     <div style={{ fontSize: 13.5, color: "var(--t-text-2)", marginTop: 4 }}>
                       E-posta adresinize bir sıfırlama bağlantısı göndereceğiz.
                     </div>

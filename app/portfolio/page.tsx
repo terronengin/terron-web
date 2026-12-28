@@ -10,6 +10,7 @@ import { ensureAndLoadWallet, notifyWalletChanged, WALLET_CHANGED_EVENT } from "
 import type { PropertyRow } from "@/lib/terron/propertyRow";
 import { soldRatio } from "@/lib/ui/marketData";
 import { AppShell } from "../components/AppShell";
+import { LandThumb, TerronMark } from "../components/ui/brand";
 import { Badge, Button, Card, Delta, Divider, Eyebrow, FillBar, fmtM2, fmtTRY, Monogram, Page, PageTitle, Pill, Row, Skeleton } from "../components/ui/kit";
 
 type RealPositionRow = { id: string; property_id: string; m2: number | null; total_paid: number | null; created_at: string };
@@ -18,6 +19,8 @@ type PropertyLite = {
   id: string;
   title: string | null;
   city: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   district?: string | null;
   price_per_m2: number | null;
   total_area_m2: number | null;
@@ -48,6 +51,9 @@ type UnifiedRow = {
   netVsPaid: number | null;
   /** Arsanın doluluğu (satılan m² / toplam) — fiyatı yukarı iten asıl etken. */
   fill: number;
+  lat: number | null;
+  lng: number | null;
+  district: string;
 };
 
 type SoldRow = {
@@ -133,7 +139,7 @@ export default function PortfolioPage() {
         const { data: propData } = await supabase
           .from("properties")
           .select(
-            "id,title,city,district,price_per_m2,total_area_m2,available_m2,sold_m2,development_score,last_30d_change,quality_score,risk_score,rental_yield_annual,min_buy_m2,total_shares"
+            "id,title,city,district,latitude,longitude,price_per_m2,total_area_m2,available_m2,sold_m2,development_score,last_30d_change,quality_score,risk_score,rental_yield_annual,min_buy_m2,total_shares"
           )
           .in("id", ids);
         if (!cancelled) {
@@ -184,6 +190,9 @@ export default function PortfolioPage() {
         sellFeeTry,
         netVsPaid,
         fill,
+        lat: prop?.latitude ?? null,
+        lng: prop?.longitude ?? null,
+        district: prop?.district?.trim() || "",
       };
     });
   }, [realRows, propById, userId]);
@@ -413,40 +422,53 @@ export default function PortfolioPage() {
                   {unified.map((r) => {
                     const pnlPct = r.totalPaid > 0 && r.currentGross != null ? ((r.currentGross - r.totalPaid) / r.totalPaid) * 100 : 0;
                     return (
-                      <Card key={r.key} padding={16} className="t-fade-up">
-                        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                          <Monogram text={r.city} size={42} />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontWeight: 650, fontSize: 14.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.title}</div>
-                            <div style={{ fontSize: 12, color: "var(--t-text-3)", marginTop: 2 }}>
-                              {r.city} · {formatDate(r.created_at)}
-                            </div>
-                          </div>
-                          <Badge tone="accent">{fmtM2(r.m2)}</Badge>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 14, gap: 10 }}>
-                          <div>
-                            <div style={{ fontSize: 11.5, color: "var(--t-text-3)" }}>Güncel değer</div>
-                            <div className="t-num" style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>
-                              ₺{fmtTRY(r.currentGross ?? r.totalPaid)}
-                            </div>
-                            <div style={{ marginTop: 3 }}>
-                              <Delta value={pnlPct} size={12} />
-                            </div>
-                          </div>
-                          <div style={{ width: 120, textAlign: "right" }}>
-                            <div style={{ fontSize: 11, color: "var(--t-text-3)", marginBottom: 5 }}>
-                              Arsa <span className="t-num">%{(r.fill * 100).toFixed(1).replace(".", ",")}</span> dolu
-                            </div>
-                            <FillBar ratio={Math.max(r.fill, 0.004)} height={5} />
+                      <Card key={r.key} padding={0} className="t-fade-up t-deed" style={{ overflow: "hidden" }}>
+                        <div style={{ position: "relative" }}>
+                          <LandThumb lat={r.lat} lng={r.lng} width={640} height={230} zoom={15} radius={0} style={{ border: "none", borderBottom: "1px solid var(--t-line)" }} />
+                          <div style={{ position: "absolute", top: 12, right: 12 }}>
+                            <Badge tone="accent">{fmtM2(r.m2)}</Badge>
                           </div>
                         </div>
-                        <Divider style={{ margin: "14px 0 8px" }} />
-                        <Row label="Ödenen" value={`₺${fmtTRY(r.totalPaid)}`} />
-                        <Row label="Satarsanız eline geçen" value={r.sellNetTry != null ? `₺${fmtTRY(r.sellNetTry)}` : "—"} />
-                        <Button variant="secondary" full style={{ marginTop: 10, height: 42 }} onClick={() => setSellAsk(r)}>
-                          Sat
-                        </Button>
+
+                        <div style={{ padding: 16 }}>
+                          <div className="t-display" style={{ fontSize: 21, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {r.title}
+                          </div>
+                          <div style={{ fontSize: 12, color: "var(--t-text-3)", margin: "2px 0 12px" }}>
+                            {[r.district, r.city].filter(Boolean).join(", ")}
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 10.5, letterSpacing: 1.6, textTransform: "uppercase", color: "var(--t-text-3)" }}>
+                              <TerronMark size={12} muted />
+                              Pay belgesi · <span className="t-num">{r.positionId.slice(0, 8).toUpperCase()}</span>
+                            </div>
+                            <div style={{ fontSize: 11.5, color: "var(--t-text-3)" }}>{formatDate(r.created_at)}</div>
+                          </div>
+
+                          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 14, gap: 10 }}>
+                            <div>
+                              <div style={{ fontSize: 11.5, color: "var(--t-text-3)" }}>Güncel değer</div>
+                              <div className="t-num t-display" style={{ fontSize: 28, marginTop: 2, lineHeight: 1.1 }}>
+                                ₺{fmtTRY(r.currentGross ?? r.totalPaid)}
+                              </div>
+                              <div style={{ marginTop: 4 }}>
+                                <Delta value={pnlPct} size={12} />
+                              </div>
+                            </div>
+                            <div style={{ width: 120, textAlign: "right" }}>
+                              <div style={{ fontSize: 11, color: "var(--t-text-3)", marginBottom: 5 }}>
+                                Arsa <span className="t-num">%{(r.fill * 100).toFixed(1).replace(".", ",")}</span> dolu
+                              </div>
+                              <FillBar ratio={Math.max(r.fill, 0.004)} height={5} />
+                            </div>
+                          </div>
+                          <Divider style={{ margin: "14px 0 8px" }} />
+                          <Row label="Ödenen" value={`₺${fmtTRY(r.totalPaid)}`} />
+                          <Row label="Satarsanız eline geçen" value={r.sellNetTry != null ? `₺${fmtTRY(r.sellNetTry)}` : "—"} />
+                          <Button variant="secondary" full style={{ marginTop: 10, height: 42 }} onClick={() => setSellAsk(r)}>
+                            Sat
+                          </Button>
+                        </div>
                       </Card>
                     );
                   })}
