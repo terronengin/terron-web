@@ -399,6 +399,16 @@ export default function AdminPage() {
         return;
       }
       setCreditNote(null);
+      // Faz 2: her bakiye düzeltmesi hesap defterine açıklamasıyla yazılır.
+      const note = window.prompt(
+        direction === "subtract"
+          ? "Düşme sebebi (zorunlu):"
+          : "Açıklama (zorunlu) — ör. havale dekont no, gönderen adı:"
+      );
+      if (!note || !note.trim()) {
+        setCreditNote("Açıklama girilmeden bakiye değiştirilemez.");
+        return;
+      }
       try {
         setCreditBusy(true);
         const { data } = await supabase.auth.getSession();
@@ -413,7 +423,7 @@ export default function AdminPage() {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ userId: selectedMemberId, amountTry: n, direction }),
+          body: JSON.stringify({ userId: selectedMemberId, amountTry: n, direction, note: note.trim() }),
         });
         const json = (await res.json()) as { ok?: boolean; balance?: number; error?: unknown };
         if (!res.ok || !json.ok) {

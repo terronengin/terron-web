@@ -97,6 +97,26 @@ function getRealEstateSim(p: TerronPropertyPricingInput, seedScope: string) {
 }
 
 /**
+ * Pozisyon satışında uygulanacak m² fiyatı: satılan m² arsaya geri döndükten sonraki duruma
+ * göre hesaplanır (sunucudaki `terron_sell_position` ile aynı). Böylece kişi kendi alımının
+ * yarattığı talep primini anında satıp kâra çeviremez.
+ */
+export function getTerronExitPricePerM2(
+  p: TerronPropertyPricingInput | null,
+  sellM2: number,
+  seedScope: string
+): number {
+  if (!p) return 0;
+  const m2 = Math.max(0, Number(sellM2) || 0);
+  const after: TerronPropertyPricingInput = {
+    ...p,
+    available_m2: getPropertyAvailableM2(p) + m2,
+    sold_m2: Math.max(0, getPropertySoldM2(p) - m2),
+  };
+  return getTerronSalePricePerM2(after, seedScope);
+}
+
+/**
  * Alım ve satışta kullanılacak tek m² fiyatı (görünen / satış tutarı).
  */
 export function getTerronSalePricePerM2(p: TerronPropertyPricingInput | null, seedScope: string): number {

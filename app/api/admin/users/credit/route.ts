@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     return bad("Bu işlem için yetkiniz yok", 403);
   }
 
-  let body: { userId?: unknown; amountTry?: unknown; direction?: unknown };
+  let body: { userId?: unknown; amountTry?: unknown; direction?: unknown; note?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -72,29 +72,24 @@ export async function POST(req: Request) {
     return bad("Bu kullanıcı bulunamadı", 404);
   }
 
-  const { data: w, error: wSelErr } = await sb.from("wallets").select("user_id,balance").eq("user_id", userId).maybeSingle();
-  if (wSelErr) return NextResponse.json({ ok: false, error: wSelErr.message }, { status: 500 });
+  const note = typeof body.note === "string" ? body.note.trim().slice(0, 500) : "";
+  if (!note) return bad("Açıklama zorunlu (ör. havale dekont no)", 400);
 
-  const prev = w?.balance != null ? Number(w.balance) : 0;
-  const base = Number.isFinite(prev) ? prev : 0;
-  const cur = direction === "add" ? base + delta : base - delta;
+  // Faz 2: kilitli, tek transaction; her düzeltme hesap defterine işlemi yapan admin ve açıklamayla yazılır.
+  const signed = direction === "add" ? delta : -delta;
+  const { data, error } = await sb.rpc("terron_admin_adjust_balance", {
+    p_user: userId,
+    p_delta: signed,
+    p_actor: user.id,
+    p_note: note,
+  });
+  if (error) return bad(error.message, 400);
 
-  if (direction === "subtract" && cur < 0) {
-    return bad("Bakiye bu tutarı karşılamıyor.", 400);
-  }
-
-  if (!w) {
-    const { error: insErr } = await sb.from("wallets").insert({ user_id: userId, balance: Math.max(0, cur) });
-    if (insErr) return NextResponse.json({ ok: false, error: insErr.message }, { status: 500 });
-  } else {
-    const { error: upErr } = await sb.from("wallets").update({ balance: cur }).eq("user_id", userId);
-    if (upErr) return NextResponse.json({ ok: false, error: upErr.message }, { status: 500 });
-  }
-
+  const r = (data ?? {}) as { balance?: number | string };
   return NextResponse.json({
     ok: true,
-    balance: cur,
-    delta: direction === "add" ? delta : -delta,
+    balance: Number(r.balance ?? 0),
+    delta: signed,
     direction,
   });
 }

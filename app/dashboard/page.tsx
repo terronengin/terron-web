@@ -14,6 +14,7 @@ import {
   getPostBuyPriceMultiplier,
 } from "@/lib/sim/realEstatePrice";
 import { getTerronSalePricePerM2, getDemandPressure } from "@/lib/propertySalePrice";
+import { rpcBuyProperty, rpcBuyCart, PRICE_TOLERANCE_TRY } from "@/lib/buyFlow";
 import { normalizePropertyForPanel } from "@/lib/normalizePropertyForPanel";
 import { deriveZoningBandFromLabel } from "@/lib/investment/propertyInvestmentModel";
 import { normalizeExplorerLatLng } from "@/lib/dashboard/explorerCoords";
@@ -303,63 +304,8 @@ function DashboardPageInner() {
       console.warn("[wallet] select error:", wErr);
       return;
     }
-    if (w?.balance != null) {
-      setWalletBalance(Number(w.balance));
-      return;
-    }
-    const { data: ins, error: insErr } = await supabase
-      .from("wallets")
-      .insert({ user_id: user.id, balance: 0 })
-      .select("balance")
-      .single();
-    if (insErr) {
-      console.warn("[wallet] insert error:", insErr);
-      return;
-    }
-    setWalletBalance(Number(ins.balance));
-  }
-
-  async function syncWalletBalanceToDb(nextBalance: number) {
-    const { data: userRes } = await supabase.auth.getUser();
-    const user = userRes?.user;
-    if (!user) throw new Error("Kullanıcı bulunamadı.");
-    const rounded = Math.max(0, Math.round(Number(nextBalance || 0)));
-    const { data: walletRow, error: walletErr } = await supabase
-      .from("wallets")
-      .select("user_id,balance")
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (walletErr) throw walletErr;
-    if (!walletRow) {
-      const { error: insertErr } = await supabase.from("wallets").insert({
-        user_id: user.id,
-        balance: rounded,
-      });
-      if (insertErr) throw insertErr;
-      return rounded;
-    }
-    const { error: updateErr } = await supabase
-      .from("wallets")
-      .update({ balance: rounded })
-      .eq("user_id", user.id);
-    if (updateErr) throw updateErr;
-    return rounded;
-  }
-
-  async function recordBuyRevenue(propertyId: string, totalPaid: number, positionId?: string) {
-    try {
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) return;
-      const res = await fetch("/api/platform/revenue/buy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ propertyId, totalPaid, positionId }),
-      });
-      if (!res.ok) console.warn("[revenue/buy]", await res.text());
-    } catch (e) {
-      console.warn("[revenue/buy]", e);
-    }
+    // Cüzdan yeni üyelikte veritabanı tarafından (0 ₺) açılır; istemci cüzdan oluşturamaz.
+    setWalletBalance(w?.balance != null ? Number(w.balance) : 0);
   }
 
   async function handleOpenPosition() {
@@ -388,113 +334,18 @@ function DashboardPageInner() {
         alert(`Bu arsa için tek seferde maksimum ${formatNumber(maxBuy)} m² alabilirsiniz.`);
         return;
       }
-      const entryPriceM2 = quote.salePricePerM2;
-      const totalPaid = quote.totalCost;
 
       setBuyInProgress(true);
-      const { data: userRes } = await supabase.auth.getUser();
-      const user = userRes?.user;
-      if (!user) {
-        alert("Giriş yapılmamış görünüyor. Tekrar giriş yapın.");
+      // Faz 2: fiyat, stok, bakiye, pozisyon ve defter kaydı sunucuda tek transaction'da.
+      const res = await rpcBuyProperty(selected.id, m2, quote.totalCost + PRICE_TOLERANCE_TRY);
+      if (!res.ok) {
+        alert(res.error);
+        await ensureAndLoadWallet();
         setBuyInProgress(false);
         return;
       }
-      const { data: w, error: wErr } = await supabase
-        .from("wallets")
-        .select("user_id,balance")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      if (wErr) {
-        alert("Cüzdan okunamadı: " + wErr.message);
-        setBuyInProgress(false);
-        return;
-      }
-      let balance = w?.balance != null ? Number(w.balance) : null;
-      if (balance == null) {
-        const { data: ins, error: insErr } = await supabase
-          .from("wallets")
-          .insert({ user_id: user.id, balance: 0 })
-          .select("balance")
-          .single();
-        if (insErr) {
-          alert("Cüzdan oluşturulamadı: " + insErr.message);
-          setBuyInProgress(false);
-          return;
-        }
-        balance = Number(ins.balance);
-      }
-      if (balance < totalPaid) {
-        alert(`Yetersiz bakiye. Bakiye: ₺${formatTRY(Math.round(balance))}`);
-        setWalletBalance(balance);
-        setBuyInProgress(false);
-        return;
-      }
-      const nextAvailable = Math.max(0, available - m2);
-      const nextSold = getPropertySoldM2(selected) + m2;
-      const { error: propErr } = await supabase
-        .from("properties")
-        .update({
-          available_m2: nextAvailable,
-          sold_m2: nextSold,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", selected.id)
-        .gte("available_m2", m2);
-      if (propErr) {
-        alert("Arsa stoğu güncellenemedi: " + propErr.message);
-        setBuyInProgress(false);
-        return;
-      }
-      const newBalance = balance - totalPaid;
-      const { error: upErr } = await supabase
-        .from("wallets")
-        .update({ balance: newBalance })
-        .eq("user_id", user.id);
-      if (upErr) {
-        await supabase
-          .from("properties")
-          .update({
-            available_m2: available,
-            sold_m2: getPropertySoldM2(selected),
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", selected.id);
-        alert("Bakiye güncellenemedi: " + upErr.message);
-        setBuyInProgress(false);
-        return;
-      }
-      const payload = {
-        user_id: user.id,
-        property_id: selected.id,
-        m2,
-        total_paid: totalPaid,
-        entry_price_m2: entryPriceM2,
-        amount: totalPaid,
-        entry_price: entryPriceM2,
-        units: m2,
-      };
-      const { data: posIns, error: posErr } = await supabase.from("positions").insert(payload).select("id").single();
-      if (posErr) {
-        await supabase
-          .from("wallets")
-          .update({ balance: balance })
-          .eq("user_id", user.id);
-        await supabase
-          .from("properties")
-          .update({
-            available_m2: available,
-            sold_m2: getPropertySoldM2(selected),
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", selected.id);
-        alert("Pozisyon açılamadı: " + posErr.message);
-        setBuyInProgress(false);
-        return;
-      }
-      if (posIns?.id) void recordBuyRevenue(selected.id, totalPaid, posIns.id);
-      setWalletBalance(newBalance);
+      setWalletBalance(Number(res.result.balance));
       updateLocalPropertyM2(selected.id, m2);
-      await ensureAndLoadWallet();
       invalidatePropertiesCache();
       alert("m² pozisyonu açıldı ✓");
       setBuyInProgress(false);
@@ -546,128 +397,27 @@ function DashboardPageInner() {
         );
         return;
       }
-      setCheckingOut(true);
-      const { data: userRes } = await supabase.auth.getUser();
-      const user = userRes?.user;
-      if (!user) {
-        alert("Giriş yapılmamış görünüyor.");
-        setCheckingOut(false);
-        return;
-      }
-      const realItems = cart;
-      const realTotal = realItems.reduce((s, x) => s + Number(x.totalPaid || 0), 0);
-      const { data: w, error: wErr } = await supabase
-        .from("wallets")
-        .select("user_id,balance")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      if (wErr) {
-        alert("Cüzdan okunamadı: " + wErr.message);
-        setCheckingOut(false);
-        return;
-      }
-      const balanceDb = w?.balance != null ? Number(w.balance) : currentBalance;
-      if (balanceDb < realTotal) {
-        alert(
-          `Yetersiz bakiye (sunucu). Bakiye: ₺${formatTRY(Math.round(balanceDb))} • Sepet: ₺${formatTRY(Math.round(realTotal))}`
-        );
-        setCheckingOut(false);
-        return;
-      }
-      const touchedProps: Array<{ id: string; available: number; sold: number }> = [];
-      for (const it of realItems) {
+      for (const it of cart) {
         const currentProp = items.find((x) => x.id === it.property.id) ?? it.property;
-        const avail = getPropertyAvailableM2(currentProp);
-        const sold = getPropertySoldM2(currentProp);
-        if (it.m2 > avail) {
+        if (it.m2 > getPropertyAvailableM2(currentProp)) {
           alert(`${currentProp.title} için yeterli m² kalmadı.`);
-          setCheckingOut(false);
-          return;
-        }
-        touchedProps.push({ id: currentProp.id, available: avail, sold });
-        const { error: propErr } = await supabase
-          .from("properties")
-          .update({
-            available_m2: Math.max(0, avail - it.m2),
-            sold_m2: sold + it.m2,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", currentProp.id)
-          .gte("available_m2", it.m2);
-        if (propErr) {
-          alert("Arsa stoğu güncellenemedi: " + propErr.message);
-          setCheckingOut(false);
           return;
         }
       }
-      const newBalanceDb = balanceDb - realTotal;
-      const { error: upErr } = await supabase
-        .from("wallets")
-        .update({ balance: newBalanceDb })
-        .eq("user_id", user.id);
-      if (upErr) {
-        for (const p of touchedProps) {
-          await supabase
-            .from("properties")
-            .update({
-              available_m2: p.available,
-              sold_m2: p.sold,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", p.id);
-        }
-        alert("Bakiye güncellenemedi: " + upErr.message);
+      setCheckingOut(true);
+      // Faz 2: sepetin tamamı sunucuda tek transaction; bir kalem başarısızsa hiçbiri gerçekleşmez.
+      const res = await rpcBuyCart(
+        cart.map((it) => ({ propertyId: it.property.id, m2: it.m2 })),
+        total + PRICE_TOLERANCE_TRY * cart.length
+      );
+      if (!res.ok) {
+        alert("Sepet alımı yapılamadı: " + res.error);
+        await ensureAndLoadWallet();
         setCheckingOut(false);
         return;
       }
-      const insertedIds: string[] = [];
-      for (const it of realItems) {
-        const payload = {
-          user_id: user.id,
-          property_id: it.property.id,
-          m2: it.m2,
-          total_paid: it.totalPaid,
-          entry_price_m2: it.salePricePerM2,
-          amount: it.totalPaid,
-          entry_price: it.salePricePerM2,
-          units: it.m2,
-        };
-        const { data: ins, error: posErr } = await supabase
-          .from("positions")
-          .insert(payload)
-          .select("id")
-          .single();
-        if (posErr) {
-          await supabase
-            .from("wallets")
-            .update({ balance: balanceDb })
-            .eq("user_id", user.id);
-          for (const p of touchedProps) {
-            await supabase
-              .from("properties")
-              .update({
-                available_m2: p.available,
-                sold_m2: p.sold,
-                updated_at: new Date().toISOString(),
-              })
-              .eq("id", p.id);
-          }
-          if (insertedIds.length > 0) {
-            await supabase.from("positions").delete().in("id", insertedIds);
-          }
-          alert("Toplu alım sırasında hata: " + posErr.message);
-          setCheckingOut(false);
-          return;
-        }
-        if (ins?.id) {
-          insertedIds.push(String(ins.id));
-          void recordBuyRevenue(it.property.id, it.totalPaid, String(ins.id));
-        }
-        updateLocalPropertyM2(it.property.id, it.m2);
-      }
-      setWalletBalance(newBalanceDb);
-      await ensureAndLoadWallet();
-
+      for (const it of cart) updateLocalPropertyM2(it.property.id, it.m2);
+      setWalletBalance(res.balance);
       clearCart();
       invalidatePropertiesCache();
       alert("Toplu m² alımı tamam ✓");

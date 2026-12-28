@@ -1,6 +1,9 @@
 import { supabase } from "./supabaseClient";
 
-/** Cüzdanı getirir, yoksa varsayılan bakiyeyle oluşturur. TopBar ve Profil sayfası ortak kullanır. */
+/**
+ * Cüzdan bakiyesini getirir. TopBar ve Profil sayfası ortak kullanır.
+ * Cüzdan yeni üyelikte veritabanı tarafından 0 ₺ ile açılır; istemci cüzdan oluşturamaz/yazamaz.
+ */
 export async function ensureAndLoadWallet(): Promise<number | null> {
   const { data: sessionRes } = await supabase.auth.getSession();
   const user = sessionRes.session?.user;
@@ -15,18 +18,13 @@ export async function ensureAndLoadWallet(): Promise<number | null> {
     console.warn("[wallet] select error:", wErr);
     return null;
   }
-  if (w?.balance != null) return Number(w.balance);
+  return w?.balance != null ? Number(w.balance) : 0;
+}
 
-  const { data: ins, error: insErr } = await supabase
-    .from("wallets")
-    .insert({ user_id: user.id, balance: 0 })
-    .select("balance")
-    .single();
-  if (insErr) {
-    console.warn("[wallet] insert error:", insErr);
-    return null;
-  }
-  return Number(ins.balance);
+/** Alım/satış sonrası üst çubuktaki bakiyenin hemen yenilenmesi için. */
+export const WALLET_CHANGED_EVENT = "terron:wallet:changed";
+export function notifyWalletChanged() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(WALLET_CHANGED_EVENT));
 }
 
 export function formatTRY(n: number): string {

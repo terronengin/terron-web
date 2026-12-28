@@ -31,61 +31,22 @@ const MAX_SEED = 15000;
 /** Uzun süren toplu insert (15k) için */
 export const maxDuration = 300;
 
-/** Tüm pozisyonları siler, ilan stoklarını sıfırlar, kayıtlı her kullanıcı cüzdanını 1.000.000 ₺ yapar. */
-async function resetPlatform(sb: SupabaseClient) {
-  const { error: delErr } = await sb
+/**
+ * Faz 2: Gerçek parayla alınmış pozisyonu olan sistem ilanları silinemez
+ * (silinirse kullanıcıların pozisyonları ve parası kaybolur).
+ */
+async function assertNoOpenPositionsOnSeeded(sb: SupabaseClient) {
+  const { data, error } = await sb
     .from("positions")
-    .delete()
-    .neq("id", "00000000-0000-0000-0000-000000000000");
-  if (delErr) throw delErr;
-
-  const PAGE = 400;
-  let offset = 0;
-  for (;;) {
-    const { data: props, error: pErr } = await sb
-      .from("properties")
-      .select("id,total_area_m2,available_m2,sold_m2")
-      .order("id", { ascending: true })
-      .range(offset, offset + PAGE - 1);
-    if (pErr) throw pErr;
-    if (!props?.length) break;
-    const iso = new Date().toISOString();
-    await Promise.all(
-      props.map((p) => {
-        const total = Number(p.total_area_m2);
-        const av = Number(p.available_m2 ?? 0);
-        const sd = Number(p.sold_m2 ?? 0);
-        const nextAvail = Number.isFinite(total) && total > 0 ? total : Math.max(0, av + sd);
-        return sb
-          .from("properties")
-          .update({ sold_m2: 0, available_m2: nextAvail, updated_at: iso })
-          .eq("id", p.id);
-      })
+    .select("id, properties!inner(is_real)")
+    .eq("properties.is_real", false)
+    .limit(1);
+  if (error) throw error;
+  if (data && data.length > 0) {
+    throw new Error(
+      "Sistem ilanlarında açık kullanıcı pozisyonları var. Bu ilanlar silinemez; önce pozisyonlar kapanmalı."
     );
-    offset += PAGE;
-    if (props.length < PAGE) break;
   }
-
-  let page = 1;
-  const perPage = 1000;
-  let userUpserts = 0;
-  for (;;) {
-    const { data: listData, error: listErr } = await sb.auth.admin.listUsers({ page, perPage });
-    if (listErr) throw listErr;
-    const users = listData.users;
-    if (!users.length) break;
-    const batch = users.map((u) => ({
-      user_id: u.id,
-      balance: 1000000,
-    }));
-    const { error: upErr } = await sb.from("wallets").upsert(batch, { onConflict: "user_id" });
-    if (upErr) throw upErr;
-    userUpserts += users.length;
-    if (users.length < perPage) break;
-    page += 1;
-  }
-
-  return { userUpserts };
 }
 
 export async function POST(req: Request) {
@@ -143,12 +104,9 @@ export async function POST(req: Request) {
 
   try {
     if (action === "reset_platform") {
-      const { userUpserts } = await resetPlatform(sb);
-      return NextResponse.json({
-        ok: true,
-        message: `Pozisyonlar silindi, ilan stokları sıfırlandı, ${userUpserts} kullanıcı cüzdanı 1.000.000 ₺ olarak ayarlandı.`,
-        userUpserts,
-      });
+      // Faz 2: gerçek parayla çalışan platformda tüm pozisyonları silip herkese 1.000.000 ₺ yazan
+      // bu işlem kaldırıldı.
+      return bad("Platform sıfırlama gerçek para ortamında devre dışı.", 410);
     }
 
     /** Yalnızca seçilen il + ilçe için N adet sistem ilanı ekler (mevcut silinmez). */
@@ -210,7 +168,8 @@ export async function POST(req: Request) {
         );
       }
       if (existing > 0 && body.force) {
-        const { error: delErr } = await sb.from("properties").delete().eq("is_real", false);
+        await assertNoOpenPositionsOnSeeded(sb);
+      const { error: delErr } = await sb.from("properties").delete().eq("is_real", false);
         if (delErr) throw delErr;
       }
       console.log("[api/admin/seed] seed: generating before insert", { targetCount, force: body.force });
@@ -225,6 +184,7 @@ export async function POST(req: Request) {
     }
 
     if (action === "reseed") {
+      await assertNoOpenPositionsOnSeeded(sb);
       const { error: delErr } = await sb.from("properties").delete().eq("is_real", false);
       if (delErr) throw delErr;
       console.log("[api/admin/seed] reseed: generating before insert", { targetCount });
@@ -240,6 +200,7 @@ export async function POST(req: Request) {
     }
 
     if (action === "clear_seeded") {
+      await assertNoOpenPositionsOnSeeded(sb);
       const { error: delErr } = await sb.from("properties").delete().eq("is_real", false);
       if (delErr) throw delErr;
       return NextResponse.json({

@@ -5,11 +5,12 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { formatM2 } from "@/lib/formatM2";
 import { calculateSellQuoteTRY, grossAssetFromTotalPaid } from "@/lib/sim/realEstatePrice";
-import { getTerronSalePricePerM2, type TerronPropertyPricingInput } from "@/lib/propertySalePrice";
+import { getTerronExitPricePerM2, type TerronPropertyPricingInput } from "@/lib/propertySalePrice";
 import { invalidatePropertiesCache } from "@/lib/propertiesCache";
 import { CHART_PERIODS, computeCandles } from "@/lib/candlestick";
 import { CandlestickChart } from "../components/CandlestickChart";
 import { AppShell } from "../components/AppShell";
+import { notifyWalletChanged } from "@/lib/wallet";
 
 type RealPositionRow = {
   id: string;
@@ -232,7 +233,7 @@ export default function PortfolioPage() {
       const m2 = Number(r.m2 ?? 0);
       const paid = Number(r.total_paid ?? 0);
       const entryGross = paid > 0 ? Math.round(grossAssetFromTotalPaid(paid)) : null;
-      const salePx = prop ? getTerronSalePricePerM2(prop as TerronPropertyPricingInput, scope) : 0;
+      const salePx = prop ? getTerronExitPricePerM2(prop as TerronPropertyPricingInput, m2, scope) : 0;
       let brutKz: number | null = null;
       let sellNetTry: number | null = null;
       let sellFeeTry: number | null = null;
@@ -285,8 +286,8 @@ export default function PortfolioPage() {
       return;
     }
     const prop = propById[r.property_id];
-    const salePx = prop ? getTerronSalePricePerM2(prop as TerronPropertyPricingInput, userId ?? "global") : 0;
     const m2 = Number(r.m2 ?? 0);
+    const salePx = prop ? getTerronExitPricePerM2(prop as TerronPropertyPricingInput, m2, userId ?? "global") : 0;
     if (!prop || salePx <= 0 || m2 <= 0) {
       alert("Satış için güncel satış tutarı veya m² bilgisi eksik.");
       return;
@@ -317,7 +318,7 @@ export default function PortfolioPage() {
       const res = await fetch("/api/portfolio/sell", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ positionId: r.id }),
+        body: JSON.stringify({ positionId: r.id, minNet: Math.max(0, net - 2) }),
       });
       const raw = await res.text();
       let json: { ok?: boolean; error?: string; netProceeds?: number };
@@ -334,6 +335,7 @@ export default function PortfolioPage() {
       alert(
         `Satış tamamlandı. Hesaba geçen net: ₺${formatTRY(json.netProceeds ?? net)} (brüt üzerinden %1 satış komisyonu düşülmüştür).`
       );
+      notifyWalletChanged();
       invalidatePropertiesCache();
       setRefresh((x) => x + 1);
     } finally {

@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
-import { ensureAndLoadWallet, formatTRY } from "../../lib/wallet";
+import { ensureAndLoadWallet, formatTRY, WALLET_CHANGED_EVENT } from "../../lib/wallet";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { WalletModal } from "./WalletModal";
 
@@ -43,14 +43,17 @@ export function TopBar() {
     ensureAndLoadWallet().then((v) => {
       if (alive) setWalletBalance(v);
     });
-    const timer = setInterval(() => {
+    const refresh = () => {
       ensureAndLoadWallet().then((v) => {
         if (alive) setWalletBalance(v);
       });
-    }, 20000);
+    };
+    const timer = setInterval(refresh, 20000);
+    window.addEventListener(WALLET_CHANGED_EVENT, refresh);
     return () => {
       alive = false;
       clearInterval(timer);
+      window.removeEventListener(WALLET_CHANGED_EVENT, refresh);
     };
     // Sekme değişiminde de tazele — bir işlem sonrası başka tab'a geçildiğinde bakiye güncel görünsün.
   }, [pathname]);

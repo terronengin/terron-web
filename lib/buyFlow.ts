@@ -1,4 +1,5 @@
 import { supabase } from "./supabaseClient";
+import { notifyWalletChanged } from "./wallet";
 import { calculateSimpleBuyQuoteTRY, calculateSimpleBuyQuoteFromGrossTRY } from "./sim/realEstatePrice";
 import { getTerronSalePricePerM2 } from "./propertySalePrice";
 import type { PropertyRow } from "./terron/propertyRow";
@@ -7,12 +8,6 @@ function getPropertyAvailableM2(p: PropertyRow): number {
   const total = Number(p.total_area_m2 ?? 0);
   const available = p.available_m2 != null ? Number(p.available_m2) : Math.max(0, total - Number(p.sold_m2 ?? 0));
   return Math.max(0, available);
-}
-
-function getPropertySoldM2(p: PropertyRow): number {
-  const total = Number(p.total_area_m2 ?? 0);
-  if (p.sold_m2 != null) return Math.max(0, Number(p.sold_m2));
-  return Math.max(0, total - getPropertyAvailableM2(p));
 }
 
 export type BuyQuoteInput = { property: PropertyRow; m2: number; budgetGross: number; userId: string };
@@ -35,10 +30,55 @@ export type BuyResult =
   | { ok: true; m2: number; totalPaid: number; newBalance: number; positionId: string }
   | { ok: false; error: string };
 
+/** Supabase RPC hata nesnesinden kullanıcıya gösterilecek kısa metin. */
+function rpcErrorText(err: { message?: string } | null | undefined): string {
+  const m = String(err?.message ?? "").trim();
+  return m || "İşlem tamamlanamadı.";
+}
+
+type RpcBuyResult = {
+  position_id: string;
+  property_id: string;
+  m2: number | string;
+  price_per_m2: number | string;
+  total_paid: number | string;
+  balance: number | string;
+};
+
 /**
- * Tek bir arsa için doğrudan (sepetsiz) satın alma — Dashboard'daki handleOpenPosition ile
- * aynı DB adımlarını (stok düş, cüzdan düş, positions ekle, gelir kaydı) izler, ama Market'in
- * kendi sayfasından, Dashboard'a hiç gitmeden çağrılabilecek bağımsız bir fonksiyon olarak.
+ * Sunucudaki güvenli alım fonksiyonu (Faz 2): fiyat, stok, bakiye, pozisyon, komisyon ve
+ * hesap defteri tek transaction'da, satırlar kilitlenerek işlenir. İstemci yalnız ilan ve m² gönderir.
+ * `maxTotal`: ekranda gösterilen toplam; sunucuda fiyat bundan yüksek çıkarsa işlem reddedilir.
+ */
+export async function rpcBuyProperty(propertyId: string, m2: number, maxTotal: number | null) {
+  const { data, error } = await supabase.rpc("terron_buy_property", {
+    p_property_id: propertyId,
+    p_m2: m2,
+    p_max_total: maxTotal != null && Number.isFinite(maxTotal) ? maxTotal : null,
+  });
+  if (error) return { ok: false as const, error: rpcErrorText(error) };
+  notifyWalletChanged();
+  return { ok: true as const, result: data as RpcBuyResult };
+}
+
+/** Sepet alımı: kalemlerin hepsi ya birlikte gerçekleşir ya hiçbiri. */
+export async function rpcBuyCart(items: Array<{ propertyId: string; m2: number }>, maxTotal: number | null) {
+  const { data, error } = await supabase.rpc("terron_buy_cart", {
+    p_items: items.map((it) => ({ property_id: it.propertyId, m2: it.m2 })),
+    p_max_total: maxTotal != null && Number.isFinite(maxTotal) ? maxTotal : null,
+  });
+  if (error) return { ok: false as const, error: rpcErrorText(error) };
+  notifyWalletChanged();
+  const r = data as { items: RpcBuyResult[]; total_paid: number | string; balance: number | string };
+  return { ok: true as const, items: r.items ?? [], totalPaid: Number(r.total_paid ?? 0), balance: Number(r.balance ?? 0) };
+}
+
+/** Fiyat yuvarlama farkları için tolerans (₺). Sunucu fiyatı ekrandakinden bundan fazla yüksekse işlem reddedilir. */
+export const PRICE_TOLERANCE_TRY = 2;
+
+/**
+ * Tek bir arsa için doğrudan (sepetsiz) satın alma. Ön kontroller yalnız kullanıcıya hızlı
+ * geri bildirim içindir; asıl kontrol sunucudaki `terron_buy_property` fonksiyonundadır.
  */
 export async function executePropertyBuy({
   property,
@@ -60,90 +100,14 @@ export async function executePropertyBuy({
   if (Number.isFinite(maxBuy) && effectiveM2 > maxBuy)
     return { ok: false, error: `Bu arsa için tek seferde maksimum ${maxBuy.toLocaleString("tr-TR")} m² alabilirsiniz.` };
 
-  const entryPriceM2 = quote.salePricePerM2;
-  const totalPaid = quote.totalCost;
+  const res = await rpcBuyProperty(property.id, effectiveM2, quote.totalCost + PRICE_TOLERANCE_TRY);
+  if (!res.ok) return { ok: false, error: res.error };
 
-  const { data: userRes } = await supabase.auth.getUser();
-  const user = userRes?.user;
-  if (!user) return { ok: false, error: "Giriş yapılmamış görünüyor. Tekrar giriş yapın." };
-
-  const { data: w, error: wErr } = await supabase
-    .from("wallets")
-    .select("user_id,balance")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (wErr) return { ok: false, error: "Cüzdan okunamadı: " + wErr.message };
-
-  let balance = w?.balance != null ? Number(w.balance) : null;
-  if (balance == null) {
-    const { data: ins, error: insErr } = await supabase
-      .from("wallets")
-      .insert({ user_id: user.id, balance: 0 })
-      .select("balance")
-      .single();
-    if (insErr) return { ok: false, error: "Cüzdan oluşturulamadı: " + insErr.message };
-    balance = Number(ins.balance);
-  }
-  if (balance < totalPaid) {
-    return { ok: false, error: `Yetersiz bakiye. Bakiye: ₺${Math.round(balance).toLocaleString("tr-TR")}` };
-  }
-
-  const nextAvailable = Math.max(0, available - effectiveM2);
-  const nextSold = getPropertySoldM2(property) + effectiveM2;
-  const { error: propErr } = await supabase
-    .from("properties")
-    .update({ available_m2: nextAvailable, sold_m2: nextSold, updated_at: new Date().toISOString() })
-    .eq("id", property.id)
-    .gte("available_m2", effectiveM2);
-  if (propErr) return { ok: false, error: "Arsa stoğu güncellenemedi: " + propErr.message };
-
-  const newBalance = balance - totalPaid;
-  const { error: upErr } = await supabase.from("wallets").update({ balance: newBalance }).eq("user_id", user.id);
-  if (upErr) {
-    await supabase
-      .from("properties")
-      .update({ available_m2: available, sold_m2: getPropertySoldM2(property), updated_at: new Date().toISOString() })
-      .eq("id", property.id);
-    return { ok: false, error: "Bakiye güncellenemedi: " + upErr.message };
-  }
-
-  const payload = {
-    user_id: user.id,
-    property_id: property.id,
-    m2: effectiveM2,
-    total_paid: totalPaid,
-    entry_price_m2: entryPriceM2,
-    amount: totalPaid,
-    entry_price: entryPriceM2,
-    units: effectiveM2,
+  return {
+    ok: true,
+    m2: Number(res.result.m2),
+    totalPaid: Number(res.result.total_paid),
+    newBalance: Number(res.result.balance),
+    positionId: String(res.result.position_id ?? ""),
   };
-  const { data: posIns, error: posErr } = await supabase.from("positions").insert(payload).select("id").single();
-  if (posErr) {
-    await supabase.from("wallets").update({ balance }).eq("user_id", user.id);
-    await supabase
-      .from("properties")
-      .update({ available_m2: available, sold_m2: getPropertySoldM2(property), updated_at: new Date().toISOString() })
-      .eq("id", property.id);
-    return { ok: false, error: "Pozisyon açılamadı: " + posErr.message };
-  }
-
-  if (posIns?.id) void recordBuyRevenue(property.id, totalPaid, posIns.id);
-
-  return { ok: true, m2: effectiveM2, totalPaid, newBalance, positionId: posIns?.id ?? "" };
-}
-
-async function recordBuyRevenue(propertyId: string, totalPaid: number, positionId?: string) {
-  try {
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (!token) return;
-    const res = await fetch("/api/platform/revenue/buy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ propertyId, totalPaid, positionId }),
-    });
-    if (!res.ok) console.warn("[revenue/buy]", await res.text());
-  } catch (e) {
-    console.warn("[revenue/buy]", e);
-  }
 }
