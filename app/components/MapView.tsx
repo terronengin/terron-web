@@ -41,6 +41,7 @@ import { filterExistingLayerIds, isMapStyleReady, safeClearFeatureHover, safeSet
 import { MapBubbleLayer } from "./map/MapBubbleLayer";
 import { MapOverlayPanel } from "./map/MapOverlayPanel";
 import { MapPolygonLayer } from "./map/MapPolygonLayer";
+import { GLOBE_FOG, GLOBE_STYLES, GlobeControls, type GlobeStyleKey } from "./map/GlobeControls";
 import { fillPaintDefault, fillPaintRegionView, lineGlowPaint, lineOutPaint } from "./map/map.paint";
 import type { HierarchyBounds, HierarchyIndex, MapItem, MapViewProps } from "./map/map.types";
 import { buildParcelHitAreaGeo, buildParcelShapesGeo } from "./map/parcelShape";
@@ -89,6 +90,95 @@ export default function MapView(props: MapViewProps) {
   } = hierarchy;
 
   const camera = useMapCamera(mapRef, { provGeo, distGeo });
+
+  /* ---- Küre: uydu/gece görünümü, açılışta dönen dünyadan Türkiye'ye iniş ---- */
+  const [globeStyle, setGlobeStyle] = useState<GlobeStyleKey>(() => {
+    if (typeof window === "undefined") return "uydu";
+    const v = window.localStorage.getItem("terron_globe_style");
+    return v === "gece" ? "gece" : "uydu";
+  });
+  const introRef = useRef<{ raf: number | null; timer: ReturnType<typeof setTimeout> | null; done: boolean }>({
+    raf: null,
+    timer: null,
+    done: false,
+  });
+
+  function stopIntro() {
+    const s = introRef.current;
+    if (s.raf != null) cancelAnimationFrame(s.raf);
+    if (s.timer != null) clearTimeout(s.timer);
+    s.raf = null;
+    s.timer = null;
+    s.done = true;
+  }
+
+  function nativeMap() {
+    return (mapRef.current as unknown as { getMap?: () => import("mapbox-gl").Map } | null)?.getMap?.() ?? null;
+  }
+
+  function startIntro() {
+    const m = nativeMap();
+    if (!m || introRef.current.done) return;
+    const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      stopIntro();
+      camera.focusTurkey({ force: true });
+      return;
+    }
+    let last = performance.now();
+    const spin = (now: number) => {
+      const dt = Math.min(64, now - last);
+      last = now;
+      const c = m.getCenter();
+      m.setCenter([c.lng + dt * 0.012, c.lat]);
+      introRef.current.raf = requestAnimationFrame(spin);
+    };
+    introRef.current.raf = requestAnimationFrame(spin);
+    introRef.current.timer = setTimeout(() => {
+      if (introRef.current.raf != null) cancelAnimationFrame(introRef.current.raf);
+      introRef.current.raf = null;
+      introRef.current.done = true;
+      m.flyTo({ center: [MAP_CENTER_LNG, MAP_CENTER_LAT], zoom: MAP_ZOOM, duration: 4200, curve: 1.6, essential: true });
+    }, 2600);
+    const cancel = () => {
+      if (!introRef.current.done) stopIntro();
+    };
+    m.once("mousedown", cancel);
+    m.once("touchstart", cancel);
+    m.once("wheel", cancel);
+  }
+
+  // Not: StrictMode'da efektler iki kez çalışır; temizlikte yalnız zamanlayıcıları durdur,
+  // "done" bayrağını kapatma — yoksa açılış animasyonu hiç başlamaz.
+  useEffect(
+    () => () => {
+      const s = introRef.current;
+      if (s.raf != null) cancelAnimationFrame(s.raf);
+      if (s.timer != null) clearTimeout(s.timer);
+    },
+    []
+  );
+
+  function showWorld() {
+    stopIntro();
+    const m = nativeMap();
+    m?.flyTo({ center: [MAP_CENTER_LNG, 28], zoom: 1.35, pitch: 0, bearing: 0, duration: 2600, essential: true });
+  }
+
+  function showTurkey() {
+    stopIntro();
+    const m = nativeMap();
+    m?.flyTo({ center: [MAP_CENTER_LNG, MAP_CENTER_LAT], zoom: MAP_ZOOM, pitch: 0, bearing: 0, duration: 2600, essential: true });
+  }
+
+  function changeGlobeStyle(k: GlobeStyleKey) {
+    setGlobeStyle(k);
+    try {
+      window.localStorage.setItem("terron_globe_style", k);
+    } catch {
+      /* yok say */
+    }
+  }
 
   function resolveCityDisplayName(ix: HierarchyIndex, regionKey: string, nameRaw: string): string {
     const r = ix.regionsByKey[regionKey];
@@ -777,16 +867,20 @@ export default function MapView(props: MapViewProps) {
         onBack={goBack}
       />
 
+      <GlobeControls styleKey={globeStyle} onStyle={changeGlobeStyle} onWorld={showWorld} onTurkey={showTurkey} />
+
       <MapGL
         ref={(r) => {
           mapRef.current = r;
         }}
         mapboxAccessToken={MAPBOX_TOKEN}
-        mapStyle="mapbox://styles/mapbox/dark-v11"
-        initialViewState={{ longitude: MAP_CENTER_LNG, latitude: MAP_CENTER_LAT, zoom: MAP_ZOOM }}
-        minZoom={3}
-        maxZoom={17}
-        onLoad={() => {}}
+        mapStyle={GLOBE_STYLES[globeStyle].url}
+        projection={{ name: "globe" }}
+        fog={GLOBE_FOG[globeStyle] as never}
+        initialViewState={{ longitude: MAP_CENTER_LNG - 40, latitude: 24, zoom: 1.35 }}
+        minZoom={0.8}
+        maxZoom={18}
+        onLoad={startIntro}
         onClick={onMapClick}
         onMouseMove={onMouseMove}
         onMouseLeave={onMouseLeave}
