@@ -229,11 +229,19 @@ export function AreaChart({
   height = 200,
   labels,
   format = (v: number) => v.toFixed(2),
+  color,
+  markerIndex,
+  markerLabel,
 }: {
   values: number[];
   height?: number;
   labels?: string[];
   format?: (v: number) => string;
+  /** Verilmezse yükseliş/düşüşe göre yeşil/kırmızı. */
+  color?: string;
+  /** Dikey işaret (ör. alım tarihi). */
+  markerIndex?: number;
+  markerLabel?: string;
 }) {
   const ref = React.useRef<HTMLDivElement | null>(null);
   const [w, setW] = React.useState(600);
@@ -259,7 +267,7 @@ export function AreaChart({
   const xs = (i: number) => (i / (values.length - 1)) * w;
   const d = values.map((v, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${ys(v).toFixed(1)}`).join(" ");
   const up = values[values.length - 1]! >= values[0]!;
-  const c = up ? "var(--t-up)" : "var(--t-down)";
+  const c = color ?? (up ? "var(--t-up)" : "var(--t-down)");
   const hi = hover != null ? Math.max(0, Math.min(values.length - 1, hover)) : null;
 
   return (
@@ -284,6 +292,17 @@ export function AreaChart({
         ))}
         <path d={`${d} L${w},${height} L0,${height} Z`} fill={`url(#a${id})`} />
         <path d={d} fill="none" stroke={c} strokeWidth={2} strokeLinejoin="round" />
+        {markerIndex != null && markerIndex >= 0 && markerIndex < values.length && (
+          <>
+            <line x1={xs(markerIndex)} x2={xs(markerIndex)} y1={top} y2={height} stroke="var(--t-accent)" strokeDasharray="3 3" />
+            <circle cx={xs(markerIndex)} cy={ys(values[markerIndex]!)} r={4} fill="var(--t-accent)" />
+            {markerLabel ? (
+              <text x={Math.min(xs(markerIndex) - 6, w - 6)} y={top + 2} textAnchor="end" fontSize={11} fill="var(--t-accent)" fontWeight={600}>
+                {markerLabel}
+              </text>
+            ) : null}
+          </>
+        )}
         {hi != null && (
           <>
             <line x1={xs(hi)} x2={xs(hi)} y1={0} y2={height} stroke="var(--t-line-2)" />

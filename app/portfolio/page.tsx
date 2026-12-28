@@ -3,27 +3,22 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
-import { formatM2 } from "@/lib/formatM2";
 import { calculateSellQuoteTRY, grossAssetFromTotalPaid } from "@/lib/sim/realEstatePrice";
 import { getTerronExitPricePerM2, type TerronPropertyPricingInput } from "@/lib/propertySalePrice";
 import { invalidatePropertiesCache } from "@/lib/propertiesCache";
-import { CHART_PERIODS, computeCandles } from "@/lib/candlestick";
-import { CandlestickChart } from "../components/CandlestickChart";
+import { ensureAndLoadWallet, notifyWalletChanged, WALLET_CHANGED_EVENT } from "@/lib/wallet";
+import type { PropertyRow } from "@/lib/terron/propertyRow";
+import { priceSeries } from "@/lib/ui/marketData";
 import { AppShell } from "../components/AppShell";
-import { notifyWalletChanged } from "@/lib/wallet";
+import { AreaChart, Badge, Button, Card, Delta, Divider, Eyebrow, fmtM2, fmtTRY, Monogram, Page, PageTitle, Pill, Row, Skeleton, Sparkline } from "../components/ui/kit";
 
-type RealPositionRow = {
-  id: string;
-  property_id: string;
-  m2: number | null;
-  total_paid: number | null;
-  created_at: string;
-};
+type RealPositionRow = { id: string; property_id: string; m2: number | null; total_paid: number | null; created_at: string };
 
 type PropertyLite = {
   id: string;
   title: string | null;
   city: string | null;
+  district?: string | null;
   price_per_m2: number | null;
   total_area_m2: number | null;
   available_m2: number | null;
@@ -44,15 +39,14 @@ type UnifiedRow = {
   created_at: string;
   title: string;
   city: string;
-  m2: number | null;
+  m2: number;
   entryGross: number | null;
-  totalPaid: number | null;
+  totalPaid: number;
   currentGross: number | null;
   sellNetTry: number | null;
   sellFeeTry: number | null;
-  flowLabel: string;
-  brutKz: number | null;
   netVsPaid: number | null;
+  series: number[];
 };
 
 type SoldRow = {
@@ -69,74 +63,40 @@ type SoldRow = {
 
 type TabKey = "aktif" | "satilan";
 
-function formatTRY(n: number) {
-  return new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(n);
-}
+const CITY_COLORS = ["var(--t-accent)", "var(--t-info)", "var(--t-up)", "#c49bff", "#ff9f6b", "#7fd6d6", "var(--t-text-3)"];
 
 function formatDate(iso: string) {
   try {
-    return new Date(iso).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
+    return new Date(iso).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
   } catch {
     return iso;
   }
 }
 
-const card: React.CSSProperties = {
-  borderRadius: 18,
-  background: "rgba(12,20,38,0.92)",
-  border: "1px solid rgba(255,255,255,0.08)",
-  boxShadow: "0 8px 24px rgba(255,255,255,0.06)",
-  padding: 16,
-};
-
-function PnlText({ value, suffix = "" }: { value: number | null; suffix?: string }) {
-  if (value == null) return <span style={{ opacity: 0.4 }}>—</span>;
-  const positive = value >= 0;
-  return (
-    <span style={{ color: positive ? "#86efac" : "#fca5a5", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
-      {positive ? "+" : ""}
-      {formatTRY(value)}
-      {suffix}
-    </span>
-  );
-}
-
-function EmptyState({ title, subtitle }: { title: string; subtitle: string }) {
-  return (
-    <div style={{ ...card, textAlign: "center", padding: "40px 20px" }}>
-      <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 8 }}>{title}</div>
-      <p style={{ margin: "0 0 20px", fontSize: 13, opacity: 0.6, lineHeight: 1.55 }}>{subtitle}</p>
-      <Link
-        href="/dashboard"
-        style={{
-          display: "inline-block",
-          padding: "12px 22px",
-          borderRadius: 14,
-          fontWeight: 800,
-          textDecoration: "none",
-          color: "#0a0f1a",
-          background: "linear-gradient(135deg, #e8d48a, #c9a227)",
-          border: "1px solid rgba(245,215,110,0.4)",
-        }}
-      >
-        Haritaya Git
-      </Link>
-    </div>
-  );
-}
-
 export default function PortfolioPage() {
   const [loading, setLoading] = useState(true);
-  const [email, setEmail] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(true);
   const [realRows, setRealRows] = useState<RealPositionRow[]>([]);
   const [propById, setPropById] = useState<Record<string, PropertyLite>>({});
   const [soldRows, setSoldRows] = useState<SoldRow[]>([]);
   const [refresh, setRefresh] = useState(0);
-  const [sellingKey, setSellingKey] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>("aktif");
-  const [expandedKey, setExpandedKey] = useState<string | null>(null);
-  const [periodDays, setPeriodDays] = useState<number>(90);
+  const [balance, setBalance] = useState<number | null>(null);
+  const [sellAsk, setSellAsk] = useState<UnifiedRow | null>(null);
+  const [selling, setSelling] = useState(false);
+  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => ensureAndLoadWallet().then((v) => alive && setBalance(v));
+    load();
+    window.addEventListener(WALLET_CHANGED_EVENT, load);
+    return () => {
+      alive = false;
+      window.removeEventListener(WALLET_CHANGED_EVENT, load);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -144,79 +104,43 @@ export default function PortfolioPage() {
       setLoading(true);
       const { data: sessionData } = await supabase.auth.getSession();
       const user = sessionData.session?.user ?? null;
-      const em = user?.email ?? null;
       if (!user?.id) {
         if (!cancelled) {
-          setEmail(null);
-          setUserId(null);
-          setRealRows([]);
-          setPropById({});
-          setSoldRows([]);
+          setSignedIn(false);
           setLoading(false);
         }
         return;
       }
       if (!cancelled) {
-        setEmail(em);
+        setSignedIn(true);
         setUserId(user.id);
       }
-
-      // positions ve sold_positions birbirinden bağımsız — paralel çekilir (sıralı çekim gereksiz gecikme yaratıyordu).
       const [posResult, soldResult] = await Promise.all([
-        supabase
-          .from("positions")
-          .select("id,property_id,m2,total_paid,created_at")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false }),
+        supabase.from("positions").select("id,property_id,m2,total_paid,created_at").eq("user_id", user.id).order("created_at", { ascending: false }),
         supabase
           .from("sold_positions")
           .select("id,property_title,city,m2,total_paid,sell_net,profit_try,profit_pct,sold_at")
           .eq("user_id", user.id)
           .order("sold_at", { ascending: false }),
       ]);
-
       if (cancelled) return;
-
-      if (soldResult.error) {
-        // Tablo henüz migrate edilmemiş olabilir — sessizce boş liste (empty-state) göster.
-        console.warn("[portfolio] sold_positions:", soldResult.error.message);
-        setSoldRows([]);
-      } else {
-        setSoldRows((soldResult.data ?? []) as SoldRow[]);
-      }
-
-      const { data: posData, error: posErr } = posResult;
-      if (posErr) {
-        console.warn("[portfolio] positions:", posErr.message);
-        setRealRows([]);
-        setPropById({});
-      } else {
-        const positions = (posData ?? []) as RealPositionRow[];
-        setRealRows(positions);
-
-        const ids = [...new Set(positions.map((p) => p.property_id).filter(Boolean))];
-        if (ids.length > 0) {
-          const { data: propData, error: propErr } = await supabase
-            .from("properties")
-            .select(
-              "id,title,city,price_per_m2,total_area_m2,available_m2,sold_m2,development_score,last_30d_change,quality_score,risk_score,rental_yield_annual,min_buy_m2,total_shares"
-            )
-            .in("id", ids);
-          if (!cancelled) {
-            if (propErr) {
-              console.warn("[portfolio] properties:", propErr.message);
-              setPropById({});
-            } else {
-              const map: Record<string, PropertyLite> = {};
-              for (const p of (propData ?? []) as PropertyLite[]) map[p.id] = p;
-              setPropById(map);
-            }
-          }
-        } else {
-          setPropById({});
+      setSoldRows(soldResult.error ? [] : ((soldResult.data ?? []) as SoldRow[]));
+      const positions = posResult.error ? [] : ((posResult.data ?? []) as RealPositionRow[]);
+      setRealRows(positions);
+      const ids = [...new Set(positions.map((p) => p.property_id).filter(Boolean))];
+      if (ids.length > 0) {
+        const { data: propData } = await supabase
+          .from("properties")
+          .select(
+            "id,title,city,district,price_per_m2,total_area_m2,available_m2,sold_m2,development_score,last_30d_change,quality_score,risk_score,rental_yield_annual,min_buy_m2,total_shares"
+          )
+          .in("id", ids);
+        if (!cancelled) {
+          const map: Record<string, PropertyLite> = {};
+          for (const p of (propData ?? []) as PropertyLite[]) map[p.id] = p;
+          setPropById(map);
         }
-      }
-
+      } else if (!cancelled) setPropById({});
       if (!cancelled) setLoading(false);
     })();
     return () => {
@@ -224,17 +148,14 @@ export default function PortfolioPage() {
     };
   }, [refresh]);
 
-  const unified = useMemo(() => {
+  const unified = useMemo<UnifiedRow[]>(() => {
     const scope = userId ?? "global";
     return realRows.map((r) => {
       const prop = propById[r.property_id];
-      const title = prop?.title?.trim() || `İlan ${r.property_id.slice(0, 8)}…`;
-      const city = prop?.city?.trim() || "—";
       const m2 = Number(r.m2 ?? 0);
       const paid = Number(r.total_paid ?? 0);
       const entryGross = paid > 0 ? Math.round(grossAssetFromTotalPaid(paid)) : null;
       const salePx = prop ? getTerronExitPricePerM2(prop as TerronPropertyPricingInput, m2, scope) : 0;
-      let brutKz: number | null = null;
       let sellNetTry: number | null = null;
       let sellFeeTry: number | null = null;
       let currentGross: number | null = null;
@@ -245,386 +166,452 @@ export default function PortfolioPage() {
         sellFeeTry = Math.round(q.sellFee);
         currentGross = Math.round(q.grossSaleValue);
         if (paid > 0) netVsPaid = Math.round(q.netProceeds - paid);
-        if (entryGross != null && entryGross > 0) brutKz = Math.round(q.grossSaleValue - entryGross);
       }
+      const series = prop ? priceSeries(prop as unknown as PropertyRow, 0, 90).map((v) => v * m2) : [];
       return {
         key: `real_${r.id}`,
         positionId: r.id,
         propertyId: r.property_id,
         created_at: r.created_at,
-        title,
-        city,
-        m2: r.m2,
+        title: prop?.title?.trim() || `İlan ${r.property_id.slice(0, 8)}…`,
+        city: prop?.city?.trim() || "—",
+        m2,
         entryGross,
-        totalPaid: r.total_paid,
+        totalPaid: paid,
         currentGross,
         sellNetTry,
         sellFeeTry,
-        flowLabel: "Pozisyon",
-        brutKz,
         netVsPaid,
-      } satisfies UnifiedRow;
+        series,
+      };
     });
   }, [realRows, propById, userId]);
 
   const totals = useMemo(() => {
     let invested = 0;
-    let currentValue = 0;
+    let value = 0;
+    let net = 0;
     for (const r of unified) {
-      invested += Number(r.totalPaid ?? 0);
-      currentValue += Number(r.currentGross ?? r.totalPaid ?? 0);
+      invested += r.totalPaid;
+      value += r.currentGross ?? r.totalPaid;
+      net += r.sellNetTry ?? 0;
     }
-    let realizedProfit = 0;
-    for (const s of soldRows) realizedProfit += Number(s.profit_try ?? 0);
-    return { invested, currentValue, realizedProfit };
+    // Ücretler dahil gerçek sonuç: hesaba geçen − ödenen (DB'deki profit_try ücretleri içermiyor).
+    const realized = soldRows.reduce((s, x) => s + (Number(x.sell_net ?? 0) - Number(x.total_paid ?? 0)), 0);
+    return { invested, value, net, realized, pnl: value - invested, pnlPct: invested > 0 ? ((value - invested) / invested) * 100 : 0 };
   }, [unified, soldRows]);
 
-  async function sellRealPosition(row: UnifiedRow) {
-    const r = realRows.find((x) => x.id === row.positionId);
-    if (!r || !userId) {
-      alert("Oturum veya pozisyon bulunamadı.");
+  const valueSeries = useMemo(() => {
+    if (unified.length === 0) return [];
+    const n = Math.min(...unified.map((u) => u.series.length).filter((x) => x > 0));
+    if (!Number.isFinite(n) || n < 2) return [];
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      for (const u of unified) if (u.series.length) s += u.series[u.series.length - n + i]!;
+      out.push(s);
+    }
+    return out;
+  }, [unified]);
+
+  const firstBuyIndex = useMemo(() => {
+    if (valueSeries.length < 2 || unified.length === 0) return undefined;
+    const first = Math.min(...unified.map((u) => new Date(u.created_at).getTime()));
+    const daysAgo = Math.max(0, Math.floor((Date.now() - first) / 86400000));
+    return Math.max(0, valueSeries.length - 1 - daysAgo);
+  }, [valueSeries, unified]);
+
+  const allocation = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const u of unified) m.set(u.city, (m.get(u.city) ?? 0) + (u.currentGross ?? u.totalPaid));
+    const total = Array.from(m.values()).reduce((a, b) => a + b, 0) || 1;
+    return Array.from(m.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([city, v], i) => ({ city, v, pct: v / total, color: CITY_COLORS[Math.min(i, CITY_COLORS.length - 1)]! }));
+  }, [unified]);
+
+  async function doSell(row: UnifiedRow) {
+    const prop = propById[row.propertyId];
+    const salePx = prop ? getTerronExitPricePerM2(prop as TerronPropertyPricingInput, row.m2, userId ?? "global") : 0;
+    if (!prop || salePx <= 0 || row.m2 <= 0) {
+      setToast({ ok: false, text: "Satış tutarı hesaplanamadı. Sayfayı yenileyip tekrar deneyin." });
       return;
     }
-    const prop = propById[r.property_id];
-    const m2 = Number(r.m2 ?? 0);
-    const salePx = prop ? getTerronExitPricePerM2(prop as TerronPropertyPricingInput, m2, userId ?? "global") : 0;
-    if (!prop || salePx <= 0 || m2 <= 0) {
-      alert("Satış için güncel satış tutarı veya m² bilgisi eksik.");
-      return;
-    }
-    const quote = calculateSellQuoteTRY(salePx, m2);
-    const paid = Number(r.total_paid ?? 0);
-    const entry = paid > 0 ? Math.round(grossAssetFromTotalPaid(paid)) : null;
-    const ok = window.confirm(
-      `Satış özeti\n` +
-        `• Brüt satış tutarı: ₺${formatTRY(Math.round(quote.grossSaleValue))}\n` +
-        `• Satış komisyonu (%1): ₺${formatTRY(Math.round(quote.sellFee))}\n` +
-        `• Hesaba geçecek net: ₺${formatTRY(Math.round(quote.netProceeds))}\n\n` +
-        (entry != null
-          ? `Giriş: arsa ₺${formatTRY(entry)} · toplam ödenen ₺${formatTRY(Math.round(paid))}\n\n`
-          : `Toplam ödenen: ₺${formatTRY(Math.round(paid))}\n\n`) +
-        `Onaylıyor musunuz?`
-    );
-    if (!ok) return;
-    setSellingKey(row.key);
+    const quote = calculateSellQuoteTRY(salePx, row.m2);
+    const net = Math.round(quote.netProceeds);
+    setSelling(true);
     try {
-      const net = Math.round(quote.netProceeds);
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
       if (!token) {
-        alert("Oturum süresi dolmuş olabilir. Yeniden giriş yapın.");
+        setToast({ ok: false, text: "Oturum süresi dolmuş. Yeniden giriş yapın." });
         return;
       }
       const res = await fetch("/api/portfolio/sell", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ positionId: r.id, minNet: Math.max(0, net - 2) }),
+        body: JSON.stringify({ positionId: row.positionId, minNet: Math.max(0, net - 2) }),
       });
-      const raw = await res.text();
-      let json: { ok?: boolean; error?: string; netProceeds?: number };
+      let json: { ok?: boolean; error?: string; netProceeds?: number } = {};
       try {
-        json = JSON.parse(raw) as { ok?: boolean; error?: string; netProceeds?: number };
+        json = (await res.json()) as typeof json;
       } catch {
-        alert(`Sunucu yanıtı okunamadı (${res.status}). Ağ veya yapılandırma hatası olabilir.`);
-        return;
+        /* boş */
       }
       if (!res.ok || !json.ok) {
-        alert(json.error ?? `Satış tamamlanamadı (${res.status}).`);
+        setToast({ ok: false, text: json.error ?? `Satış tamamlanamadı (${res.status}).` });
         return;
       }
-      alert(
-        `Satış tamamlandı. Hesaba geçen net: ₺${formatTRY(json.netProceeds ?? net)} (brüt üzerinden %1 satış komisyonu düşülmüştür).`
-      );
+      setToast({ ok: true, text: `Satış tamamlandı. Hesabınıza ₺${fmtTRY(json.netProceeds ?? net)} geçti.` });
+      setSellAsk(null);
       notifyWalletChanged();
       invalidatePropertiesCache();
       setRefresh((x) => x + 1);
     } finally {
-      setSellingKey(null);
+      setSelling(false);
     }
   }
 
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  const hasPositions = unified.length > 0;
+
   return (
     <AppShell>
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          overflowY: "auto",
-          background: "rgba(12,20,38,0.92)",
-          color: "white",
-        }}
-      >
-        <div style={{ maxWidth: 720, margin: "0 auto", padding: "18px 16px 40px" }}>
-          <h1 style={{ margin: "0 0 14px", fontSize: 22, fontWeight: 800 }}>Portföy</h1>
+      <Page max={1080}>
+        <PageTitle title="Portföy" subtitle="Sahip olduğunuz m²’ler ve güncel değerleri" />
 
-          {!email && !loading ? (
-            <div style={{ ...card, marginBottom: 16 }}>
-              <span style={{ fontSize: 13, opacity: 0.7 }}>
-                Pozisyonları görmek için{" "}
-                <Link href="/login" style={{ color: "#0EA5E9" }}>
-                  giriş yapın
-                </Link>
-                .
-              </span>
-            </div>
-          ) : null}
-
-          {/* Özet bar */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr 1fr",
-              gap: 8,
-              marginBottom: 16,
-            }}
-          >
-            <div style={{ ...card, padding: 12, textAlign: "center" }}>
-              <div style={{ fontSize: 10, opacity: 0.55, fontWeight: 700, letterSpacing: 0.3 }}>TOPLAM YATIRIM</div>
-              <div style={{ fontSize: 15, fontWeight: 800, marginTop: 4 }}>₺{formatTRY(totals.invested)}</div>
-            </div>
-            <div style={{ ...card, padding: 12, textAlign: "center" }}>
-              <div style={{ fontSize: 10, opacity: 0.55, fontWeight: 700, letterSpacing: 0.3 }}>GÜNCEL DEĞER</div>
-              <div style={{ fontSize: 15, fontWeight: 800, marginTop: 4 }}>₺{formatTRY(totals.currentValue)}</div>
-            </div>
-            <div style={{ ...card, padding: 12, textAlign: "center" }}>
-              <div style={{ fontSize: 10, opacity: 0.55, fontWeight: 700, letterSpacing: 0.3 }}>REALİZE KÂR</div>
-              <div style={{ marginTop: 4 }}>
-                <PnlText value={totals.realizedProfit} />
-              </div>
-            </div>
-          </div>
-
-          {/* Alt sekmeler */}
-          <div
-            style={{
-              display: "flex",
-              gap: 4,
-              marginBottom: 16,
-              borderBottom: "1px solid rgba(255,255,255,0.08)",
-            }}
-          >
-            {(
-              [
-                { key: "aktif" as const, label: `Aktif (${unified.length})` },
-                { key: "satilan" as const, label: `Satılan (${soldRows.length})` },
-              ]
-            ).map((t) => (
-              <button
-                key={t.key}
-                onClick={() => setTab(t.key)}
-                style={{
-                  padding: "10px 4px",
-                  marginRight: 20,
-                  background: "transparent",
-                  border: "none",
-                  borderBottom: tab === t.key ? "2px solid #F5D76E" : "2px solid transparent",
-                  color: tab === t.key ? "#F5D76E" : "rgba(255,255,255,0.5)",
-                  fontWeight: tab === t.key ? 800 : 700,
-                  fontSize: 14,
-                  cursor: "pointer",
-                }}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          {loading ? (
-            <div style={{ fontSize: 14, opacity: 0.6 }}>Yükleniyor…</div>
-          ) : tab === "aktif" ? (
-            unified.length === 0 ? (
-              <EmptyState
-                title="Aktif pozisyonunuz yok"
-                subtitle="Haritadan arsa satın alarak portföyünüzü oluşturmaya başlayın."
-              />
-            ) : (
-              <div style={{ display: "grid", gap: 10 }}>
-                {unified.map((row) => {
-                  const busy = sellingKey === row.key;
-                  const isExpanded = expandedKey === row.key;
-                  const prop = propById[row.propertyId];
-                  const candles =
-                    isExpanded && prop
-                      ? computeCandles(prop as TerronPropertyPricingInput, userId ?? "global", periodDays)
-                      : [];
-                  return (
-                    <div key={row.key} style={card}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.3 }}>{row.title}</div>
-                          <div style={{ fontSize: 12, opacity: 0.55, marginTop: 3 }}>
-                            {row.city} • {formatDate(row.created_at)}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void sellRealPosition(row)}
-                          style={{
-                            flexShrink: 0,
-                            padding: "8px 14px",
-                            borderRadius: 12,
-                            border: "1px solid rgba(245,215,110,0.4)",
-                            background: busy ? "rgba(255,255,255,0.05)" : "rgba(245,215,110,0.12)",
-                            color: "white",
-                            fontWeight: 800,
-                            fontSize: 12,
-                            cursor: busy ? "not-allowed" : "pointer",
-                            opacity: busy ? 0.6 : 1,
-                          }}
-                        >
-                          {busy ? "..." : "Sat"}
-                        </button>
-                      </div>
-
-                      <div
-                        style={{
-                          marginTop: 12,
-                          paddingTop: 12,
-                          borderTop: "1px solid rgba(255,255,255,0.07)",
-                          display: "grid",
-                          gridTemplateColumns: "1fr 1fr 1fr",
-                          gap: 8,
-                          fontSize: 12,
-                        }}
-                      >
-                        <div>
-                          <div style={{ opacity: 0.5, fontSize: 10, fontWeight: 700 }}>M²</div>
-                          <div style={{ fontWeight: 800, marginTop: 2 }}>
-                            {row.m2 != null && row.m2 > 0 ? formatM2(row.m2) : "—"}
-                          </div>
-                        </div>
-                        <div>
-                          <div style={{ opacity: 0.5, fontSize: 10, fontWeight: 700 }}>ÖDENEN</div>
-                          <div style={{ fontWeight: 800, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
-                            {row.totalPaid != null ? formatTRY(Math.round(row.totalPaid)) : "—"}
-                          </div>
-                        </div>
-                        <div>
-                          <div style={{ opacity: 0.5, fontSize: 10, fontWeight: 700 }}>KÂR/ZARAR</div>
-                          <div style={{ marginTop: 2 }}>
-                            <PnlText value={row.brutKz} />
-                          </div>
-                        </div>
-                      </div>
-
-                      {prop ? (
-                        <button
-                          onClick={() => setExpandedKey(isExpanded ? null : row.key)}
-                          style={{
-                            marginTop: 10,
-                            width: "100%",
-                            padding: "7px 0",
-                            borderRadius: 10,
-                            border: "1px solid rgba(255,255,255,0.08)",
-                            background: "rgba(255,255,255,0.02)",
-                            color: "rgba(255,255,255,0.65)",
-                            fontSize: 11.5,
-                            fontWeight: 700,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {isExpanded ? "Grafiği gizle ▴" : "Fiyat grafiğini göster ▾"}
-                        </button>
-                      ) : null}
-
-                      {isExpanded && prop && (
-                        <div style={{ marginTop: 10 }}>
-                          <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8 }}>
-                            {CHART_PERIODS.map((p) => (
-                              <button
-                                key={p.key}
-                                onClick={() => setPeriodDays(p.days)}
-                                style={{
-                                  flexShrink: 0,
-                                  padding: "5px 12px",
-                                  borderRadius: 999,
-                                  border:
-                                    periodDays === p.days
-                                      ? "1px solid rgba(245,215,110,0.4)"
-                                      : "1px solid rgba(255,255,255,0.1)",
-                                  background: periodDays === p.days ? "rgba(245,215,110,0.1)" : "rgba(12,20,38,0.92)",
-                                  color: periodDays === p.days ? "#F5D76E" : "rgba(255,255,255,0.6)",
-                                  fontSize: 11.5,
-                                  fontWeight: 800,
-                                  cursor: "pointer",
-                                }}
-                              >
-                                {p.label}
-                              </button>
-                            ))}
-                          </div>
-                          <div style={{ borderRadius: 12, border: "1px solid rgba(255,255,255,0.08)", padding: "10px 6px 6px" }}>
-                            <CandlestickChart candles={candles} />
-                          </div>
-                        </div>
-                      )}
+        {!signedIn && !loading ? (
+          <Card>
+            Pozisyonlarınızı görmek için{" "}
+            <Link href="/login" style={{ color: "var(--t-accent)" }}>
+              giriş yapın
+            </Link>
+            .
+          </Card>
+        ) : (
+          <>
+            {/* Özet */}
+            <Card padding={22} style={{ marginBottom: 14 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 22, alignItems: "center" }}>
+                <div>
+                  <Eyebrow>Portföy değeri</Eyebrow>
+                  {loading ? (
+                    <Skeleton h={38} w={220} style={{ marginTop: 8 }} />
+                  ) : (
+                    <div className="t-num" style={{ fontSize: 38, fontWeight: 700, letterSpacing: -1.2, marginTop: 6 }}>
+                      ₺{fmtTRY(totals.value)}
                     </div>
-                  );
-                })}
-              </div>
-            )
-          ) : soldRows.length === 0 ? (
-            <EmptyState
-              title="Henüz satış yok"
-              subtitle="Sattığınız arsalar ve elde ettiğiniz kâr burada listelenecek."
-            />
-          ) : (
-            <div style={{ display: "grid", gap: 10 }}>
-              {soldRows.map((s) => (
-                <div key={s.id} style={card}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.3 }}>
-                        {s.property_title?.trim() || "Arsa"}
-                      </div>
-                      <div style={{ fontSize: 12, opacity: 0.55, marginTop: 3 }}>
-                        {s.city || "—"} • {formatDate(s.sold_at)}
-                      </div>
-                    </div>
-                    <div style={{ textAlign: "right", flexShrink: 0 }}>
-                      <PnlText value={Math.round(s.profit_try)} />
-                      <div
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 800,
-                          marginTop: 2,
-                          color: s.profit_pct >= 0 ? "#86efac" : "#fca5a5",
-                        }}
-                      >
-                        {s.profit_pct >= 0 ? "+" : ""}
-                        {s.profit_pct.toFixed(1)}%
-                      </div>
-                    </div>
+                  )}
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                    <Delta value={totals.pnlPct} soft />
+                    <span className="t-num" style={{ fontSize: 13, color: totals.pnl >= 0 ? "var(--t-up)" : "var(--t-down)", fontWeight: 600 }}>
+                      {totals.pnl >= 0 ? "+" : "−"}₺{fmtTRY(Math.abs(totals.pnl))}
+                    </span>
+                    <span style={{ fontSize: 12.5, color: "var(--t-text-3)" }}>yatırdığınıza göre</span>
                   </div>
-                  <div
-                    style={{
-                      marginTop: 12,
-                      paddingTop: 12,
-                      borderTop: "1px solid rgba(255,255,255,0.07)",
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: 8,
-                      fontSize: 12,
-                    }}
-                  >
-                    <div>
-                      <div style={{ opacity: 0.5, fontSize: 10, fontWeight: 700 }}>M²</div>
-                      <div style={{ fontWeight: 800, marginTop: 2 }}>{formatM2(s.m2)}</div>
-                    </div>
-                    <div>
-                      <div style={{ opacity: 0.5, fontSize: 10, fontWeight: 700 }}>HESABA GEÇEN NET</div>
-                      <div style={{ fontWeight: 800, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
-                        ₺{formatTRY(Math.round(s.sell_net))}
-                      </div>
-                    </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 18 }}>
+                    <Stat label="Yatırılan" value={`₺${fmtTRY(totals.invested)}`} />
+                    <Stat label="Şimdi satarsanız eline geçen" value={`₺${fmtTRY(totals.net)}`} />
+                    <Stat label="Gerçekleşen kâr" value={`${totals.realized >= 0 ? "+" : "−"}₺${fmtTRY(Math.abs(totals.realized))}`} tone={totals.realized >= 0 ? "up" : "down"} />
+                    <Stat label="Kullanılabilir bakiye" value={balance == null ? "—" : `₺${fmtTRY(balance)}`} />
                   </div>
                 </div>
-              ))}
+                <div style={{ minWidth: 0 }}>
+                  <Eyebrow style={{ marginBottom: 4 }}>Arsalarınızın değer geçmişi · 90 gün</Eyebrow>
+                  <div style={{ fontSize: 12, color: "var(--t-text-3)", marginBottom: 8 }}>
+                    Bugünkü m²’leriniz geçmiş fiyatlarla. Kesikli çizgi ilk alımınız.
+                  </div>
+                  {valueSeries.length > 1 ? (
+                    <AreaChart
+                      values={valueSeries}
+                      height={170}
+                      color="var(--t-accent)"
+                      markerIndex={firstBuyIndex}
+                      markerLabel="İlk alım"
+                      format={(v) => `₺${fmtTRY(v)}`}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        height: 180,
+                        borderRadius: 16,
+                        border: "1px dashed var(--t-line-2)",
+                        display: "grid",
+                        placeItems: "center",
+                        color: "var(--t-text-3)",
+                        fontSize: 13,
+                        textAlign: "center",
+                        padding: 20,
+                      }}
+                    >
+                      İlk m²’nizi aldığınızda portföy grafiğiniz burada görünür.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </Card>
+
+            {/* Dağılım */}
+            {hasPositions && allocation.length > 0 && (
+              <Card padding={18} style={{ marginBottom: 18 }}>
+                <Eyebrow style={{ marginBottom: 10 }}>İllere göre dağılım</Eyebrow>
+                <div style={{ display: "flex", height: 10, borderRadius: 10, overflow: "hidden", gap: 2 }}>
+                  {allocation.map((a) => (
+                    <div key={a.city} style={{ width: `${a.pct * 100}%`, background: a.color }} title={a.city} />
+                  ))}
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 18px", marginTop: 12 }}>
+                  {allocation.map((a) => (
+                    <span key={a.city} style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, color: "var(--t-text-2)" }}>
+                      <span style={{ width: 8, height: 8, borderRadius: 3, background: a.color }} />
+                      {a.city}
+                      <span className="t-num" style={{ color: "var(--t-text)", fontWeight: 600 }}>
+                        %{(a.pct * 100).toFixed(0)}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </Card>
+            )}
+
+            {/* Sekmeler */}
+            <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
+              <Pill active={tab === "aktif"} onClick={() => setTab("aktif")}>
+                Sahip olduklarım · {unified.length}
+              </Pill>
+              <Pill active={tab === "satilan"} onClick={() => setTab("satilan")}>
+                Satılanlar · {soldRows.length}
+              </Pill>
             </div>
-          )}
+
+            {loading ? (
+              <Card>
+                <Skeleton h={18} w="40%" />
+                <Skeleton h={14} w="60%" style={{ marginTop: 10 }} />
+              </Card>
+            ) : tab === "aktif" ? (
+              hasPositions ? (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 12 }}>
+                  {unified.map((r) => {
+                    const pnlPct = r.totalPaid > 0 && r.currentGross != null ? ((r.currentGross - r.totalPaid) / r.totalPaid) * 100 : 0;
+                    return (
+                      <Card key={r.key} padding={16} className="t-fade-up">
+                        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                          <Monogram text={r.city} size={42} />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontWeight: 650, fontSize: 14.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.title}</div>
+                            <div style={{ fontSize: 12, color: "var(--t-text-3)", marginTop: 2 }}>
+                              {r.city} · {formatDate(r.created_at)}
+                            </div>
+                          </div>
+                          <Badge tone="accent">{fmtM2(r.m2)}</Badge>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 14, gap: 10 }}>
+                          <div>
+                            <div style={{ fontSize: 11.5, color: "var(--t-text-3)" }}>Güncel değer</div>
+                            <div className="t-num" style={{ fontSize: 20, fontWeight: 700, marginTop: 2 }}>
+                              ₺{fmtTRY(r.currentGross ?? r.totalPaid)}
+                            </div>
+                            <div style={{ marginTop: 3 }}>
+                              <Delta value={pnlPct} size={12} />
+                            </div>
+                          </div>
+                          <Sparkline values={r.series.slice(-31)} width={110} height={40} color="var(--t-text-3)" />
+                        </div>
+                        <Divider style={{ margin: "14px 0 8px" }} />
+                        <Row label="Ödenen" value={`₺${fmtTRY(r.totalPaid)}`} />
+                        <Row label="Satarsanız eline geçen" value={r.sellNetTry != null ? `₺${fmtTRY(r.sellNetTry)}` : "—"} />
+                        <Button variant="secondary" full style={{ marginTop: 10, height: 42 }} onClick={() => setSellAsk(r)}>
+                          Sat
+                        </Button>
+                      </Card>
+                    );
+                  })}
+                </div>
+              ) : (
+                <EmptyState />
+              )
+            ) : soldRows.length > 0 ? (
+              <Card padding={0} style={{ overflow: "hidden" }}>
+                {soldRows.map((s, i) => (
+                  <div
+                    key={s.id}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 12,
+                      padding: "14px 16px",
+                      borderTop: i ? "1px solid var(--t-line)" : "none",
+                    }}
+                  >
+                    <Monogram text={s.city ?? "T"} size={38} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{s.property_title ?? "Arsa"}</div>
+                      <div style={{ fontSize: 12, color: "var(--t-text-3)", marginTop: 2 }}>
+                        {fmtM2(Number(s.m2))} · {formatDate(s.sold_at)}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: "right" }}>
+                      <div className="t-num" style={{ fontWeight: 650 }}>
+                        ₺{fmtTRY(Number(s.sell_net))}
+                      </div>
+                      <div className="t-num" style={{ fontSize: 12.5, color: Number(s.sell_net) - Number(s.total_paid) >= 0 ? "var(--t-up)" : "var(--t-down)" }}>
+                        {Number(s.sell_net) - Number(s.total_paid) >= 0 ? "+" : "−"}₺{fmtTRY(Math.abs(Number(s.sell_net) - Number(s.total_paid)))}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </Card>
+            ) : (
+              <Card style={{ textAlign: "center", color: "var(--t-text-2)", padding: 30 }}>Henüz satış yapmadınız.</Card>
+            )}
+          </>
+        )}
+      </Page>
+
+      {/* Satış onayı */}
+      {sellAsk && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !selling && setSellAsk(null)}
+          style={{
+            position: "absolute",
+            inset: 0,
+            zIndex: 40,
+            background: "rgba(0,0,0,0.55)",
+            backdropFilter: "blur(4px)",
+            display: "grid",
+            placeItems: "center",
+            padding: 16,
+          }}
+        >
+          <div onClick={(e) => e.stopPropagation()} className="t-fade-up" style={{ width: "100%", maxWidth: 420 }}>
+            <Card padding={22}>
+              <div style={{ fontSize: 18, fontWeight: 700 }}>Satışı onaylayın</div>
+              <div style={{ fontSize: 13, color: "var(--t-text-2)", marginTop: 4 }}>
+                {sellAsk.title} · {fmtM2(sellAsk.m2)}
+              </div>
+              <div style={{ marginTop: 16 }}>
+                <Row label="Satış tutarı" value={`₺${fmtTRY(sellAsk.currentGross ?? 0)}`} />
+                <Row label="Satış ücreti (%1)" value={`−₺${fmtTRY(sellAsk.sellFeeTry ?? 0)}`} />
+                <Divider style={{ margin: "4px 0" }} />
+                <Row label="Hesabınıza geçecek" value={`₺${fmtTRY(sellAsk.sellNetTry ?? 0)}`} strong />
+                <Row label="Ödediğiniz" value={`₺${fmtTRY(sellAsk.totalPaid)}`} />
+                <Row
+                  label="Sonuç"
+                  value={
+                    <span style={{ color: (sellAsk.netVsPaid ?? 0) >= 0 ? "var(--t-up)" : "var(--t-down)" }}>
+                      {(sellAsk.netVsPaid ?? 0) >= 0 ? "+" : "−"}₺{fmtTRY(Math.abs(sellAsk.netVsPaid ?? 0))}
+                    </span>
+                  }
+                />
+              </div>
+              <div style={{ fontSize: 11.5, color: "var(--t-text-3)", marginTop: 10, lineHeight: 1.55 }}>
+                Tutar onay anında sunucuda yeniden hesaplanır; ekrandakinden düşük çıkarsa satış yapılmaz.
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
+                <Button variant="secondary" onClick={() => setSellAsk(null)} disabled={selling} style={{ flex: 1 }}>
+                  Vazgeç
+                </Button>
+                <Button onClick={() => doSell(sellAsk)} disabled={selling} style={{ flex: 1.4 }}>
+                  {selling ? "Satılıyor…" : "Sat"}
+                </Button>
+              </div>
+            </Card>
+          </div>
         </div>
-      </div>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          onClick={() => setToast(null)}
+          style={{
+            position: "absolute",
+            left: "50%",
+            bottom: 20,
+            transform: "translateX(-50%)",
+            zIndex: 50,
+            maxWidth: 440,
+            width: "calc(100% - 32px)",
+            padding: "12px 16px",
+            borderRadius: 14,
+            background: "var(--t-surface-3)",
+            border: `1px solid ${toast.ok ? "var(--t-up)" : "var(--t-down)"}`,
+            color: "var(--t-text)",
+            fontSize: 13.5,
+            boxShadow: "var(--t-shadow)",
+            cursor: "pointer",
+          }}
+        >
+          {toast.text}
+        </div>
+      )}
     </AppShell>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) {
+  return (
+    <div style={{ borderRadius: 14, background: "var(--t-surface-2)", border: "1px solid var(--t-line)", padding: "10px 12px" }}>
+      <div style={{ fontSize: 11.5, color: "var(--t-text-3)" }}>{label}</div>
+      <div
+        className="t-num"
+        style={{ fontSize: 15, fontWeight: 650, marginTop: 3, color: tone === "up" ? "var(--t-up)" : tone === "down" ? "var(--t-down)" : "var(--t-text)" }}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function EmptyState() {
+  const steps = [
+    { n: "1", t: "Arsa seçin", d: "Haritada veya Market’te incelenmiş arsalara bakın." },
+    { n: "2", t: "m² alın", d: "1 m²’den başlayarak istediğiniz kadar alın; ücret baştan belli." },
+    { n: "3", t: "Değerini izleyin", d: "Arsa değerlendikçe payınızın değeri de değişir; istediğinizde satın." },
+  ];
+  return (
+    <Card padding={24}>
+      <div style={{ fontSize: 17, fontWeight: 700 }}>Henüz m²’niz yok</div>
+      <div style={{ fontSize: 13.5, color: "var(--t-text-2)", marginTop: 4 }}>Üç adımda başlayın:</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12, marginTop: 16 }}>
+        {steps.map((s) => (
+          <div key={s.n} style={{ borderRadius: 16, border: "1px solid var(--t-line)", padding: 14, background: "var(--t-surface-2)" }}>
+            <div
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 9,
+                background: "var(--t-accent-soft)",
+                color: "var(--t-accent)",
+                display: "grid",
+                placeItems: "center",
+                fontWeight: 700,
+                fontSize: 13,
+              }}
+            >
+              {s.n}
+            </div>
+            <div style={{ fontWeight: 650, marginTop: 10 }}>{s.t}</div>
+            <div style={{ fontSize: 12.5, color: "var(--t-text-2)", marginTop: 4, lineHeight: 1.5 }}>{s.d}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap" }}>
+        <Link href="/market" style={{ textDecoration: "none" }}>
+          <Button>Market’e git</Button>
+        </Link>
+        <Link href="/dashboard" style={{ textDecoration: "none" }}>
+          <Button variant="secondary">Haritada keşfet</Button>
+        </Link>
+      </div>
+    </Card>
   );
 }
