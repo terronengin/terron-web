@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isAdminEmail } from "@/lib/admin/isAdmin";
+import { isAdminUserId } from "@/lib/server/adminCheck";
 import type { AdminUserRow } from "@/lib/admin/adminUsers";
 import { getServiceRoleKey, responseMissingServiceRole } from "@/lib/server/supabaseServiceRole";
 
@@ -30,7 +31,7 @@ export async function GET(req: Request) {
     data: { user },
     error: authErr,
   } = await authClient.auth.getUser(token);
-  if (authErr || !user?.email || !isAdminEmail(user.email)) {
+  if (authErr || !user?.email || !isAdminEmail(user.email) || !(await isAdminUserId(user.id))) {
     return bad("Bu işlem için yetkiniz yok", 403);
   }
 

@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getServiceRoleKey, responseMissingServiceRole } from "@/lib/server/supabaseServiceRole";
 import { requireUser } from "@/lib/server/requireUser";
 import { isAdminEmail } from "@/lib/admin/isAdmin";
+import { isAdminUserId } from "@/lib/server/adminCheck";
 
 export const runtime = "nodejs";
 
@@ -15,7 +16,7 @@ export async function POST(req: Request) {
   // Bu rota OpenAI'yi çağırıp `properties` tablosuna yazıyor: yalnız admin kullanabilir.
   const auth = await requireUser(req);
   if (auth.response) return auth.response;
-  if (!isAdminEmail(auth.user.email)) return bad("Bu işlem yalnızca admin içindir", 403);
+  if (!isAdminEmail(auth.user.email) || !(await isAdminUserId(auth.user.id))) return bad("Bu işlem yalnızca admin içindir", 403);
 
   try {
     const { propertyId } = await req.json().catch(() => ({}));
