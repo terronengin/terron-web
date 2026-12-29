@@ -34,4 +34,10 @@ export const PROPERTIES_EXPLORER_SELECT = [
   "created_at",
   "listing_status",
   "is_real",
+  // Rev.02/19: Arsa Terminali (her iki veritabanında da var; sahip bilgisi değil)
+  "ada_no",
+  "parcel_no",
+  "is_verified",
+  "land_type",
+  "updated_at",
 ].join(",");

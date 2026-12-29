@@ -34,6 +34,7 @@ export type PropertyRow = {
   is_verified?: boolean | null;
   deed_image_url?: string | null;
   ada_no?: string | null;
+  updated_at?: string | null;
   parcel_no?: string | null;
   region?: string | null;
   parcel_code?: string | null;

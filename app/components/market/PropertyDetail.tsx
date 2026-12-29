@@ -160,6 +160,9 @@ export function PropertyDetail({
           <div style={{ marginTop: 3, fontSize: 13, color: "var(--t-text-2)" }}>
             {[p.neighborhood, p.district, p.city].filter(Boolean).join(", ")}
           </div>
+          <a href={`/arsa/${p.id}`} style={{ display: "inline-block", marginTop: 6, fontSize: 12.5, fontWeight: 650, color: "var(--t-accent)" }}>
+            Arsa Terminali: tüm ayrıntılar, işlemler ve kaynaklar →
+          </a>
         </div>
         {onClose ? (
           <button
@@ -312,8 +315,10 @@ export function PropertyDetail({
               padding: "10px 12px",
             }}
           >
-            <div style={{ fontSize: 12, fontWeight: 650, color: "var(--t-accent)", marginBottom: 6 }}>Bu parçanın olası değeri</div>
+            <div style={{ fontSize: 12, fontWeight: 650, color: "var(--t-accent)", marginBottom: 6 }}>Senaryolar — tahmin, garanti değil</div>
             {[
+              // Rev.02/04-14: yalnızca yükseliş göstermek garanti getiri izlenimi veriyordu; düşüş senaryosu da gösterilir.
+              { label: "Fiyat %10 düşerse", px: bd.price * 0.9 },
               { label: fill < 0.5 ? "Arsa %50 dolarsa" : "Arsa biraz daha dolarsa", px: at50 },
               { label: "Arsa tamamen dolarsa", px: atFull },
             ].map((s) => {
@@ -331,7 +336,7 @@ export function PropertyDetail({
                 </div>
               );
             })}
-            <div style={{ fontSize: 11, color: "var(--t-text-3)", marginTop: 4 }}>%1 satış ücreti düşülmüştür. Tahmindir, garanti değildir.</div>
+            <div style={{ fontSize: 11, color: "var(--t-text-3)", marginTop: 4 }}>%1 satış ücreti düşülmüştür. Satış, alıcı bulunmasına bağlıdır; arsa hiç dolmayabilir ve fiyat düşebilir.</div>
           </div>
         ) : null}
 

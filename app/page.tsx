@@ -289,7 +289,7 @@ export default function Home() {
           </div>
         </Section>
 
-        <Section title="Mülkiyet ve satış koşulları">
+        <Section id="kosullar" title="Mülkiyet ve satış koşulları">
           <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 10, color: "var(--t-text-2)", lineHeight: 1.55, fontSize: 15 }}>
             <li>m² fiyatı artabilir ya da düşebilir. Terron herhangi bir getiri garanti etmez.</li>
             <li>Satış, alıcı bulunmasına bağlıdır; payınız her zaman ve hemen nakde çevrilemeyebilir.</li>
@@ -297,6 +297,11 @@ export default function Home() {
             <li>“SİMÜLASYON” etiketli ilanlar örnek veridir; gerçek arsa, gerçek fiyat ya da gerçek işlem değildir.</li>
             <li>Arsa sahiplerinin kişisel bilgileri herkese açık gösterilmez.</li>
           </ul>
+          <p style={{ margin: "16px 0 0", fontSize: 14 }}>
+            <Link href="/guven" style={{ color: "var(--t-accent)", fontWeight: 650 }}>
+              Ücretler, riskler, veri kaynakları ve ilan inceleme kriterleri: Güven merkezi →
+            </Link>
+          </p>
         </Section>
       </main>
 
@@ -307,6 +312,9 @@ export default function Home() {
         </Link>
         <Link href="/login?mod=kayit" style={{ color: "inherit" }}>
           Hesap oluştur
+        </Link>
+        <Link href="/guven" style={{ color: "inherit" }}>
+          Güven merkezi
         </Link>
       </footer>
     </div>
