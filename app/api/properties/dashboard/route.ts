@@ -18,22 +18,10 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: "SUPABASE_SERVICE_ROLE_KEY yok", useClient: true }, { status: 503 });
   }
 
-  const authHeader = req.headers.get("authorization");
-  const token = authHeader?.replace(/^Bearer\s+/i, "").trim();
-  if (!token) {
-    return NextResponse.json({ ok: false, error: "Yetki gerekli" }, { status: 401 });
-  }
-
-  const authClient = createClient(supabaseUrl, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const {
-    data: { user },
-    error: authErr,
-  } = await authClient.auth.getUser(token);
-  if (authErr || !user?.id) {
-    return NextResponse.json({ ok: false, error: "Geçersiz oturum" }, { status: 401 });
-  }
+  // Rev.02/05: ziyaretçi üye olmadan onaylı ilanları okuyabilir. Bu uç yalnızca herkese açık
+  // ilan alanlarını döner (PROPERTIES_EXPLORER_SELECT: sahip adı/telefonu/e-postası YOK).
+  // Oturum gerekmez; yanıt kullanıcıya göre değişmez.
+  void req;
 
   const sb = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -46,7 +34,8 @@ export async function GET(req: Request) {
   const { count, error: countErr } = await sb
     .from("properties")
     .select("id", { count: "exact", head: true })
-    .in("listing_status", ["approved"]);
+    .in("listing_status", ["approved"])
+    .eq("is_visible", true);
 
   if (countErr) {
     return NextResponse.json({ ok: false, error: countErr.message }, { status: 500 });
@@ -61,6 +50,7 @@ export async function GET(req: Request) {
         .from("properties")
         .select(PROPERTIES_EXPLORER_SELECT)
         .in("listing_status", ["approved"])
+    .eq("is_visible", true)
         .order("created_at", { ascending: false })
         .range(i * PAGE, i * PAGE + PAGE - 1)
     )

@@ -17,10 +17,12 @@ export function TopBar() {
   const [displayName, setDisplayName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [walletOpen, setWalletOpen] = useState(false);
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       const u = data.session?.user;
+      setSignedIn(Boolean(u));
       setDisplayName(
         (u?.user_metadata?.full_name as string) ||
           (u?.user_metadata?.name as string) ||
@@ -30,6 +32,7 @@ export function TopBar() {
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
       const u = session?.user;
+      setSignedIn(Boolean(u));
       setDisplayName(
         (u?.user_metadata?.full_name as string) ||
           (u?.user_metadata?.name as string) ||
@@ -86,6 +89,26 @@ export function TopBar() {
 
       <ThemeToggle />
 
+      {signedIn === false ? (
+        <button
+          onClick={() => router.push("/login")}
+          style={{
+            fontSize: 13,
+            fontWeight: 700,
+            color: "var(--t-accent-ink)",
+            padding: "7px 14px",
+            borderRadius: 10,
+            background: "var(--t-accent)",
+            border: "none",
+            cursor: "pointer",
+            flexShrink: 0,
+          }}
+        >
+          Giriş yap
+        </button>
+      ) : (
+      <>
+
       <button
         onClick={() => setWalletOpen(true)}
         style={{
@@ -139,6 +162,8 @@ export function TopBar() {
           <span style={{ opacity: 0.85, fontSize: 12.5 }}>{(displayName?.[0] ?? "A").toUpperCase()}</span>
         )}
       </button>
+      </>
+      )}
     </div>
   );
 }

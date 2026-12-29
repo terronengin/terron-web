@@ -65,6 +65,8 @@ export default function LoginPage() {
     const savedEmail = localStorage.getItem("terron_saved_email");
     if (remembered !== null) setRememberMe(remembered === "true");
     if (savedEmail) setLoginEmail(savedEmail);
+    // Ana sayfadaki "Hesap oluştur" düğmesi /login?mod=kayit ile gelir.
+    if (new URLSearchParams(window.location.search).get("mod") === "kayit") setMode("register");
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) router.push("/dashboard");
     });
@@ -171,7 +173,7 @@ export default function LoginPage() {
   const steps = [
     { t: "Arsa sahibi ilan verir", d: "Arsa tapu ve imar bilgileriyle yüklenir, yayından önce incelenir." },
     { t: "Siz m² alırsınız", d: "1 m²’den başlayarak istediğiniz kadar alırsınız. Ücret, ödemeden önce görünür." },
-    { t: "Değer artarsa kazanırsınız", d: "Talep ve bölge geliştikçe m² fiyatı değişir. İstediğiniz zaman satabilirsiniz." },
+    { t: "Değer artarsa kazanırsınız", d: "m² fiyatı artabilir ya da düşebilir. Satmak istediğinizde satış, alıcı bulunmasına bağlıdır." },
   ];
 
   return (
@@ -255,7 +257,7 @@ export default function LoginPage() {
               <span style={{ color: "var(--t-accent)", fontStyle: "italic" }}>istediğiniz kadarını</span> alın.
             </h1>
             <p style={{ fontSize: 16.5, lineHeight: 1.6, color: "var(--t-text-2)", margin: "16px 0 0", maxWidth: 470 }}>
-              Türkiye’nin dört bir yanındaki arsalardan m² bazında pay alın, değerini haritada takip edin, dilediğinizde satın.
+              Türkiye’nin dört bir yanındaki arsalardan m² bazında pay alın, değerini haritada takip edin. Satış, alıcı bulunmasına bağlıdır.
             </p>
 
             <ol style={{ listStyle: "none", padding: 0, margin: "28px 0 0", display: "grid", gap: 14 }}>

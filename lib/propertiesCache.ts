@@ -14,9 +14,9 @@ const TTL_MS = 5 * 60 * 1000;
 async function fetchFresh(): Promise<PropertyRow[]> {
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
-  if (!token) return [];
+  // Ziyaretçi (oturumsuz) de onaylı ilanları görebilir.
   const res = await fetch("/api/properties/dashboard", {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   const json = (await res.json()) as { ok?: boolean; items?: PropertyRow[] };
   if (res.ok && json.ok && Array.isArray(json.items)) return json.items;

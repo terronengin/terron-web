@@ -405,6 +405,10 @@ function DashboardPageInner() {
           return;
         }
       }
+      if (!userId) {
+        router.push("/login");
+        return;
+      }
       setCheckingOut(true);
       // Faz 2: sepetin tamamı sunucuda tek transaction; bir kalem başarısızsa hiçbiri gerçekleşmez.
       const res = await rpcBuyCart(
@@ -694,10 +698,8 @@ function DashboardPageInner() {
   }
 
   useEffect(() => {
-    if (!email) {
-      setPropertiesLoading(false);
-      return;
-    }
+    // Rev.02/05: ziyaretçi de haritayı ve onaylı ilanları görür; yalnızca oturum kontrolünü bekle.
+    if (loading) return;
     let mounted = true;
     const onRefresh = () => {
       if (!mounted) return;
@@ -719,7 +721,7 @@ function DashboardPageInner() {
         window.removeEventListener("terron:properties:refresh", onRefresh);
       }
     };
-  }, [email, city, district, neighborhood, riskBand, trendBand, priceBand, areaBand]);
+  }, [loading, email, city, district, neighborhood, riskBand, trendBand, priceBand, areaBand]);
 
   useEffect(() => {
     if (items.length === 0) return;
@@ -1318,16 +1320,6 @@ function DashboardPageInner() {
 
   if (loading) return <div style={{ padding: 24 }}>Yükleniyor...</div>;
   if (propertiesLoading) return <div style={{ padding: 24 }}>Veriler yükleniyor...</div>;
-
-  if (!email) {
-    return (
-      <div style={{ padding: 24 }}>
-        <h1>Terron • Dashboard</h1>
-        <p>Giriş yapılmamış.</p>
-        <button onClick={() => router.replace("/login")}>Giriş sayfasına git</button>
-      </div>
-    );
-  }
 
   return (
     <AppShell>

@@ -308,9 +308,15 @@ export function PropertyDetail({
           </div>
         ) : null}
 
-        <Button full onClick={buy} disabled={!canBuy} style={{ marginTop: 14, height: 52, fontSize: 15 }}>
-          {busy ? "İşleniyor…" : m2 > 0 ? `₺${fmtTRY(quote.totalCost)} öde ve al` : "Miktar girin"}
-        </Button>
+        {userId ? (
+          <Button full onClick={buy} disabled={!canBuy} style={{ marginTop: 14, height: 52, fontSize: 15 }}>
+            {busy ? "İşleniyor…" : m2 > 0 ? `₺${fmtTRY(quote.totalCost)} öde ve al` : "Miktar girin"}
+          </Button>
+        ) : (
+          <Button full onClick={() => (window.location.href = "/login")} style={{ marginTop: 14, height: 52, fontSize: 15 }}>
+            Satın almak için giriş yapın
+          </Button>
+        )}
 
         {msg && (
           <div
