@@ -8,6 +8,7 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { WalletModal } from "./WalletModal";
 import { TerronLogo } from "./ui/brand";
 import { ThemeToggle } from "@/lib/ui/theme";
+import { DEMO_EVENT, demoStart, useDemoMode } from "@/lib/demo";
 
 export function TopBar() {
   const pathname = usePathname();
@@ -18,6 +19,18 @@ export function TopBar() {
   const [avatarUrl, setAvatarUrl] = useState("");
   const [walletOpen, setWalletOpen] = useState(false);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const demoOn = useDemoMode();
+  const [demoBal, setDemoBal] = useState<number | null>(null);
+  useEffect(() => {
+    if (!demoOn || !signedIn) return;
+    const load = () =>
+      demoStart()
+        .then((d) => setDemoBal(Number(d.balance)))
+        .catch(() => setDemoBal(null));
+    load();
+    window.addEventListener(DEMO_EVENT, load);
+    return () => window.removeEventListener(DEMO_EVENT, load);
+  }, [demoOn, signedIn, pathname]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -85,6 +98,28 @@ export function TopBar() {
         <TerronLogo size={20} wordSize={19} />
       </button>
 
+      {demoOn && signedIn ? (
+        <button
+          onClick={() => router.push("/demo")}
+          title="Demo modundasınız. Bakiye sanaldır; çekilemez ve gerçek hesaba aktarılamaz."
+          style={{
+            fontSize: 11.5,
+            fontWeight: 800,
+            letterSpacing: 0.4,
+            color: "#fff",
+            background: "#b4382f",
+            padding: "5px 10px",
+            borderRadius: 999,
+            border: "none",
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+            flexShrink: 0,
+          }}
+        >
+          DEMO • Gerçek para değil
+        </button>
+      ) : null}
+
       <div style={{ flex: 1 }} />
 
       <ThemeToggle />
@@ -110,7 +145,7 @@ export function TopBar() {
       <>
 
       <button
-        onClick={() => setWalletOpen(true)}
+        onClick={() => (demoOn ? router.push("/demo") : setWalletOpen(true))}
         style={{
           fontSize: 12.5,
           fontWeight: 700,
@@ -126,7 +161,7 @@ export function TopBar() {
         }}
         title={t("topbar.walletTooltip")}
       >
-        {walletBalance != null ? `₺${formatTRY(walletBalance)}` : "—"}
+        {demoOn ? (demoBal != null ? `Sanal ₺${formatTRY(demoBal)}` : "Sanal —") : walletBalance != null ? `₺${formatTRY(walletBalance)}` : "—"}
       </button>
 
       <WalletModal

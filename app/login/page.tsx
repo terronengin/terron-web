@@ -23,6 +23,12 @@ function useDarkTheme() {
 
 type ViewMode = "login" | "register" | "forgot";
 
+/** Girişten sonra gidilecek yer: ?sonra=demo ile gelindiyse demo sayfası, yoksa harita. */
+function afterLoginPath(): string {
+  if (typeof window === "undefined") return "/dashboard";
+  return new URLSearchParams(window.location.search).get("sonra") === "demo" ? "/demo" : "/dashboard";
+}
+
 /** Supabase'in İngilizce hata mesajlarını kullanıcının anlayacağı Türkçeye çevirir. */
 function trError(message: string): string {
   const m = message.toLowerCase();
@@ -68,7 +74,7 @@ export default function LoginPage() {
     // Ana sayfadaki "Hesap oluştur" düğmesi /login?mod=kayit ile gelir.
     if (new URLSearchParams(window.location.search).get("mod") === "kayit") setMode("register");
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) router.push("/dashboard");
+      if (data.session) router.push(afterLoginPath());
     });
   }, [router]);
 
@@ -99,7 +105,7 @@ export default function LoginPage() {
       localStorage.setItem("terron_remember_me", String(rememberMe));
       if (rememberMe) localStorage.setItem("terron_saved_email", loginEmail.trim());
       else localStorage.removeItem("terron_saved_email");
-      router.push("/dashboard");
+      router.push(afterLoginPath());
     } finally {
       setLoading(false);
     }

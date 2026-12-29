@@ -5,6 +5,7 @@ import type { PropertyRow } from "@/lib/terron/propertyRow";
 import { executePropertyBuy, getActiveBuyQuote } from "@/lib/buyFlow";
 import { invalidatePropertiesCache } from "@/lib/propertiesCache";
 import { ensureAndLoadWallet, WALLET_CHANGED_EVENT } from "@/lib/wallet";
+import { DEMO_EVENT, demoBuy, demoStart, useDemoMode } from "@/lib/demo";
 import { availableM2, priceAtFill, priceBreakdown, priceCurve, soldRatio } from "@/lib/ui/marketData";
 import { LandThumb, M2Tiles } from "../ui/brand";
 import { AreaChart, Badge, Button, Delta, Divider, Eyebrow, FillBar, fmtM2, fmtTRY, ParcelGrid, Pill, Row } from "../ui/kit";
@@ -44,6 +45,7 @@ export function PropertyDetail({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [showWhy, setShowWhy] = useState(false);
+  const demoOn = useDemoMode();
 
   const minBuy = Math.max(1, Number(p.min_buy_m2 ?? 1));
   const avail = availableM2(p);
@@ -57,14 +59,22 @@ export function PropertyDetail({
 
   useEffect(() => {
     let alive = true;
-    const load = () => ensureAndLoadWallet().then((v) => alive && setBalance(v));
+    // Demo modunda sanal bakiye (sunucuda ayrı tablo), değilse gerçek cüzdan.
+    const load = () =>
+      demoOn && userId
+        ? demoStart()
+            .then((d) => alive && setBalance(Number(d.balance)))
+            .catch(() => alive && setBalance(null))
+        : ensureAndLoadWallet().then((v) => alive && setBalance(v));
     load();
     window.addEventListener(WALLET_CHANGED_EVENT, load);
+    window.addEventListener(DEMO_EVENT, load);
     return () => {
       alive = false;
       window.removeEventListener(WALLET_CHANGED_EVENT, load);
+      window.removeEventListener(DEMO_EVENT, load);
     };
-  }, []);
+  }, [demoOn, userId]);
 
   const bd = useMemo(() => priceBreakdown(p), [p]);
   const fill = soldRatio(p);
@@ -103,6 +113,13 @@ export function PropertyDetail({
   async function buy() {
     setBusy(true);
     setMsg(null);
+    if (demoOn) {
+      const d = await demoBuy(String(p.id), m2);
+      setBusy(false);
+      if (d.ok) setMsg({ ok: true, text: `DEMO: ${fmtM2(d.m2)} sanal olarak alındı. Sanal ödeme ₺${fmtTRY(d.total_paid)} (ücret ₺${fmtTRY(d.fee)}). Gerçek para kullanılmadı.` });
+      else setMsg({ ok: false, text: d.error });
+      return;
+    }
     const r = await executePropertyBuy({ property: p, m2, budgetGross: 0, userId: userId ?? "global" });
     setBusy(false);
     if (r.ok) {
@@ -188,9 +205,17 @@ export function PropertyDetail({
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-          <div style={{ fontSize: 15, fontWeight: 700 }}>m² satın al</div>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>
+            {demoOn ? (
+              <>
+                Sanal m² al <span style={{ fontSize: 11, color: "#fff", background: "#b4382f", padding: "2px 7px", borderRadius: 999, marginLeft: 4 }}>DEMO</span>
+              </>
+            ) : (
+              "m² satın al"
+            )}
+          </div>
           <div className="t-num" style={{ fontSize: 12, color: "var(--t-text-3)" }}>
-            Bakiye: {balance == null ? "—" : `₺${fmtTRY(balance)}`}
+            {demoOn ? "Sanal bakiye" : "Bakiye"}: {balance == null ? "—" : `₺${fmtTRY(balance)}`}
           </div>
         </div>
 
@@ -271,7 +296,9 @@ export function PropertyDetail({
               ? `En az ${fmtM2(minBuy)} alabilirsiniz.`
               : tooBig
                 ? `Tek seferde en fazla ${fmtM2(maxBuy)} alabilirsiniz.`
-                : "Bakiyeniz bu alım için yeterli değil."}
+                : demoOn
+                  ? "Sanal bakiyeniz bu alım için yeterli değil."
+                  : "Bakiyeniz bu alım için yeterli değil."}
           </div>
         )}
 
@@ -310,12 +337,21 @@ export function PropertyDetail({
 
         {userId ? (
           <Button full onClick={buy} disabled={!canBuy} style={{ marginTop: 14, height: 52, fontSize: 15 }}>
-            {busy ? "İşleniyor…" : m2 > 0 ? `₺${fmtTRY(quote.totalCost)} öde ve al` : "Miktar girin"}
+            {busy ? "İşleniyor…" : m2 > 0 ? (demoOn ? `Sanal ₺${fmtTRY(quote.totalCost)} ile al (DEMO)` : `₺${fmtTRY(quote.totalCost)} öde ve al`) : "Miktar girin"}
           </Button>
         ) : (
           <Button full onClick={() => (window.location.href = "/login")} style={{ marginTop: 14, height: 52, fontSize: 15 }}>
             Satın almak için giriş yapın
           </Button>
+        )}
+
+        {!demoOn && (
+          <div style={{ marginTop: 10, fontSize: 12.5, color: "var(--t-text-2)", lineHeight: 1.5 }}>
+            Gerçek parayla alım şu an kapalı.{" "}
+            <a href="/demo" style={{ color: "var(--t-accent)", fontWeight: 650 }}>
+              Ücretsiz demoda sanal parayla deneyin →
+            </a>
+          </div>
         )}
 
         {msg && (

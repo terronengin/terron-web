@@ -239,7 +239,7 @@ export default function Home() {
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
               <CtaLink href="/dashboard">Arsaları keşfet</CtaLink>
-              <CtaLink href="#hesapla" kind="secondary">
+              <CtaLink href="/demo" kind="secondary">
                 Ücretsiz dene
               </CtaLink>
             </div>
