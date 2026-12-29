@@ -38,6 +38,10 @@ export default function MarketPage() {
   const [sort, setSort] = useState<SortKey>("one");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
+  // 6.800 satırı birden çizmek telefonda ağır; 60'ar gösterilir (arama/filtre değişince başa döner).
+  const PAGE_SIZE = 60;
+  const [shown, setShown] = useState(PAGE_SIZE);
+  useEffect(() => setShown(PAGE_SIZE), [q, city, sort]);
   const wide = useIsWide(960);
 
   useEffect(() => {
@@ -210,7 +214,7 @@ export default function MarketPage() {
             ) : list.length === 0 ? (
               <div style={{ padding: 36, textAlign: "center", color: "var(--t-text-2)", fontSize: 14 }}>Aramanızla eşleşen arsa bulunamadı.</div>
             ) : (
-              list.map((e) => {
+              list.slice(0, shown).map((e) => {
                 const active = e.p.id === selectedId;
                 return (
                   <button
@@ -267,6 +271,20 @@ export default function MarketPage() {
                   </button>
                 );
               })
+            )}
+            {!loading && list.length > shown && (
+              <div style={{ padding: 14, display: "grid", justifyItems: "center", gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => setShown((n) => n + PAGE_SIZE)}
+                  style={{ padding: "10px 20px", borderRadius: 999, border: "1px solid var(--t-line-2)", background: "var(--t-surface-2)", color: "var(--t-text)", fontWeight: 650, cursor: "pointer" }}
+                >
+                  Daha fazla göster
+                </button>
+                <span style={{ fontSize: 12, color: "var(--t-text-3)" }}>
+                  {shown.toLocaleString("tr-TR")} / {list.length.toLocaleString("tr-TR")} arsa gösteriliyor
+                </span>
+              </div>
             )}
           </Card>
 

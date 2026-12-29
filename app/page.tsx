@@ -64,7 +64,7 @@ function Section({ id, title, children }: { id?: string; title: string; children
 
 function BudgetCalculator({ samplePrice, sampleCount }: { samplePrice: number | null; sampleCount: number }) {
   const [price, setPrice] = useState<number>(0);
-  const [budget, setBudget] = useState<number>(10000);
+  const [budget, setBudget] = useState<number>(100000);
   const [m2, setM2] = useState<number>(0);
   const [last, setLast] = useState<"tl" | "m2">("tl");
 
