@@ -122,7 +122,11 @@ ON CONFLICT (user_id) DO NOTHING;
 -- 9) Supabase güvenlik denetimi (terron-test'te doğrulandı): sabit search_path ve
 --    trigger fonksiyonunun dışarıdan çağrılamaması. Revoke sonrası trigger çalışıyor.
 ALTER FUNCTION public.terron_is_admin() SET search_path = public;
-ALTER FUNCTION public.set_property_reservations_updated_at() SET search_path = public;
+DO $$ BEGIN
+  IF to_regprocedure('public.set_property_reservations_updated_at()') IS NOT NULL THEN
+    ALTER FUNCTION public.set_property_reservations_updated_at() SET search_path = public;
+  END IF;
+END $$;
 REVOKE EXECUTE ON FUNCTION public.terron_create_wallet_for_new_user() FROM PUBLIC, anon, authenticated;
 
 COMMIT;

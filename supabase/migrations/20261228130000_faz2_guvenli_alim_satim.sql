@@ -17,6 +17,10 @@
 
 BEGIN;
 
+-- 0) Canlı veritabanında bu sütun yoktu (elle kurulmuş şema). Varsayılan "görünür": davranış değişmez;
+--    gerektiğinde ilan bazında alımı durdurmak için kullanılır.
+ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS is_visible boolean NOT NULL DEFAULT true;
+
 -- 1) Bakiye asla eksiye düşemez.
 ALTER TABLE public.wallets DROP CONSTRAINT IF EXISTS wallets_balance_nonnegative;
 ALTER TABLE public.wallets ADD CONSTRAINT wallets_balance_nonnegative CHECK (balance >= 0);
