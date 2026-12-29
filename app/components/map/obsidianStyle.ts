@@ -42,13 +42,13 @@ export function applyObsidianStyle(m: MapboxMap) {
 
     switch (layer.type) {
       case "background":
-        safe(() => m.setPaintProperty(id, "background-color", "#0a0a0b"));
+        safe(() => m.setPaintProperty(id, "background-color", ["interpolate", ["linear"], ["zoom"], 1, "#1b1a18", 5, "#121211", 9, "#0a0a0b"]));
         break;
 
       case "fill":
         if (/water/.test(id)) {
           // Deniz: kara ile ayırt edilsin diye çok hafif lacivert-siyah.
-          safe(() => m.setPaintProperty(id, "fill-color", "#030509"));
+          safe(() => m.setPaintProperty(id, "fill-color", "#010205"));
         } else if (/building/.test(id)) {
           buildingLayer = buildingLayer ?? id;
           // 2B bina tabanı: düşük yakınlıkta ince doku, 3B katman üstüne gelir.
@@ -63,7 +63,8 @@ export function applyObsidianStyle(m: MapboxMap) {
         } else if (/aeroway|airport/.test(id)) {
           safe(() => m.setPaintProperty(id, "fill-color", "#121214"));
         } else if (/land/.test(id)) {
-          safe(() => m.setPaintProperty(id, "fill-color", "#0b0b0c"));
+          // Uzaktan (küre) kara denizden belirgin açık olsun; yaklaştıkça koyulaşır.
+          safe(() => m.setPaintProperty(id, "fill-color", ["interpolate", ["linear"], ["zoom"], 1, "#1b1a18", 5, "#121211", 9, "#0b0b0c"]));
         }
         break;
 
@@ -71,7 +72,7 @@ export function applyObsidianStyle(m: MapboxMap) {
         if (/admin-0.*bg|admin-1.*bg|disputed/.test(id)) {
           safe(() => m.setLayoutProperty(id, "visibility", "none"));
         } else if (/admin-0/.test(id)) {
-          safe(() => m.setPaintProperty(id, "line-color", "rgba(255,255,255,0.18)"));
+          safe(() => m.setPaintProperty(id, "line-color", ["interpolate", ["linear"], ["zoom"], 1, "rgba(220,188,114,0.42)", 6, "rgba(255,255,255,0.2)"]));
         } else if (/admin-1/.test(id)) {
           safe(() => m.setPaintProperty(id, "line-color", "rgba(255,255,255,0.08)"));
         } else if (/water/.test(id)) {
@@ -93,7 +94,7 @@ export function applyObsidianStyle(m: MapboxMap) {
         const road = /road|street/.test(id);
 
         let text = "rgba(236,233,226,0.62)";
-        if (country) text = "rgba(236,233,226,0.5)";
+        if (country) text = "rgba(236,233,226,0.72)";
         else if (water) text = "rgba(130,150,185,0.42)";
         else if (settlementMajor) text = "rgba(246,243,236,0.92)";
         else if (settlement) text = "rgba(236,233,226,0.72)";
