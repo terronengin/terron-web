@@ -194,12 +194,44 @@ export default function MapView(props: MapViewProps) {
   /* Uydu görüntüsü gelmeden küre kara görünüyordu: perdeyi ilk "idle"a (karolar yüklendi) kadar tut,
      dönüşü de o an başlat. Ağ yavaşsa 6 sn sonra yine de aç. */
   const [mapReady, setMapReady] = useState(false);
-  // Harita stili hiç yüklenmese bile (ağ hatası vb.) perde ekranı sonsuza kadar kapatmasın.
+  /* Rev.02/02: harita açılamazsa siyah ekran yerine sebebi söyle, tekrar dene / liste seçeneği ver. */
+  const [mapFail, setMapFail] = useState<null | "webgl" | "load" | "token">(null);
+  const [mapAttempt, setMapAttempt] = useState(0);
+  const loadedRef = useRef(false);
   useEffect(() => {
-    const t = window.setTimeout(() => setMapReady(true), 12000);
-    return () => window.clearTimeout(t);
+    try {
+      const c = document.createElement("canvas");
+      const gl = c.getContext("webgl2") || c.getContext("webgl");
+      if (!gl) setMapFail("webgl");
+    } catch {
+      setMapFail("webgl");
+    }
   }, []);
+  // Harita stili 15 sn içinde yüklenmezse (ağ, anahtar, sağlayıcı sorunu) hata ekranı göster.
+  useEffect(() => {
+    loadedRef.current = false;
+    const t = window.setTimeout(() => {
+      if (!loadedRef.current) {
+        setMapReady(true);
+        setMapFail((f) => f ?? "load");
+      }
+    }, 15000);
+    return () => window.clearTimeout(t);
+  }, [mapAttempt]);
+  function onMapError(e: { error?: { status?: number; message?: string } }) {
+    const status = e?.error?.status;
+    console.error("[map] error:", e?.error?.message || e);
+    if (status === 401 || status === 403) setMapFail("token");
+    else if (!loadedRef.current) setMapFail((f) => f ?? "load");
+  }
+  function retryMap() {
+    setMapFail(null);
+    setMapReady(false);
+    setMapAttempt((n) => n + 1);
+  }
   function onMapLoad() {
+    loadedRef.current = true;
+    setMapFail(null);
     const m = nativeMap();
     if (process.env.NODE_ENV !== "production" && m) (window as unknown as { __terronMap?: unknown }).__terronMap = m;
     tuneStyle();
@@ -922,12 +954,9 @@ export default function MapView(props: MapViewProps) {
   const lineGlow = useMemo(() => lineGlowPaint(selectedPolyId), [selectedPolyId]);
   const lineOut = useMemo(() => lineOutPaint(selectedPolyId), [selectedPolyId]);
 
-  if (!MAPBOX_TOKEN) {
-    return (
-      <div style={{ padding: 16, color: "white" }}>
-        MAPBOX TOKEN yok: <code>NEXT_PUBLIC_MAPBOX_TOKEN</code>
-      </div>
-    );
+  const failReason = !MAPBOX_TOKEN ? "token" : mapFail;
+  if (failReason === "webgl" || failReason === "token") {
+    return <MapFallback reason={failReason} onRetry={retryMap} />;
   }
 
   return (
@@ -974,7 +1003,11 @@ export default function MapView(props: MapViewProps) {
         </span>
       </div>
 
+      {failReason === "load" && <MapFallback reason="load" onRetry={retryMap} overlay />}
+
       <MapGL
+        key={mapAttempt}
+        onError={onMapError as never}
         ref={(r) => {
           mapRef.current = r;
         }}
@@ -1079,6 +1112,73 @@ export default function MapView(props: MapViewProps) {
           </Source>
         )}
       </MapGL>
+    </div>
+  );
+}
+
+const FAIL_TEXT: Record<"webgl" | "load" | "token", { title: string; body: string }> = {
+  webgl: {
+    title: "Bu cihazda harita açılamıyor",
+    body: "Tarayıcınız 3B harita (WebGL) desteklemiyor ya da kapalı. Arsaları liste görünümünde inceleyebilirsiniz.",
+  },
+  load: {
+    title: "Harita yüklenemedi",
+    body: "İnternet bağlantısı yavaş olabilir ya da harita sağlayıcısına ulaşılamıyor. Tekrar deneyin ya da arsaları listeden inceleyin.",
+  },
+  token: {
+    title: "Harita şu an kullanılamıyor",
+    body: "Harita hizmetinde bir ayar sorunu var. Arsaları liste görünümünde inceleyebilirsiniz.",
+  },
+};
+
+function MapFallback({ reason, onRetry, overlay }: { reason: "webgl" | "load" | "token"; onRetry: () => void; overlay?: boolean }) {
+  const t = FAIL_TEXT[reason];
+  return (
+    <div
+      role="alert"
+      style={{
+        position: "absolute",
+        inset: 0,
+        zIndex: overlay ? 6 : 1,
+        display: "grid",
+        placeItems: "center",
+        padding: 20,
+        background: "radial-gradient(circle at 50% 40%, #15140f 0%, #070707 75%)",
+      }}
+    >
+      <div
+        style={{
+          maxWidth: 380,
+          textAlign: "center",
+          display: "grid",
+          gap: 12,
+          padding: "22px 22px 20px",
+          borderRadius: 18,
+          border: "1px solid rgba(233,204,133,0.22)",
+          background: "rgba(20,19,15,0.92)",
+          color: "#efe9dc",
+        }}
+      >
+        <div style={{ fontSize: 17, fontWeight: 650 }}>{t.title}</div>
+        <div style={{ fontSize: 13.5, lineHeight: 1.5, color: "rgba(239,233,220,0.72)" }}>{t.body}</div>
+        <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 4, flexWrap: "wrap" }}>
+          {reason !== "webgl" && (
+            <button
+              type="button"
+              onClick={onRetry}
+              style={{ padding: "10px 18px", borderRadius: 999, border: "none", background: "#d9b868", color: "#14110a", fontWeight: 650, cursor: "pointer" }}
+            >
+              Tekrar dene
+            </button>
+          )}
+          <a
+            href="/market"
+            style={{ padding: "10px 18px", borderRadius: 999, border: "1px solid rgba(233,204,133,0.4)", color: "#efe9dc", textDecoration: "none", fontWeight: 600 }}
+          >
+            Liste görünümü
+          </a>
+        </div>
+      </div>
     </div>
   );
 }

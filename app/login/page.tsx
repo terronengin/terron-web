@@ -12,7 +12,7 @@ const TerronHeroGlobe = dynamic(() => import("../components/login/TerronHeroGlob
 function useDarkTheme() {
   const [dark, setDark] = useState(true);
   useEffect(() => {
-    const read = () => setDark(document.documentElement.dataset.tema !== "fildisi");
+    const read = () => setDark(document.documentElement.dataset.tema === "gece");
     read();
     const mo = new MutationObserver(read);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema"] });

@@ -1634,8 +1634,8 @@ function DashboardPageInner() {
                 </div>
 
                 <div style={{ fontSize: 12, opacity: 0.8, marginTop: 8 }}>
-                  Kalan {formatNumber(Math.round(pAvailable))} m² • Risk %{Math.round(p.risk_score)} • Gelişim %
-                  {Math.round(p.development_score)}
+                  {/* Rev.02/18: risk ve gelişim puanlarının belgeli dayanağı yok → gösterilmiyor. */}
+                  Kalan {formatNumber(Math.round(pAvailable))} m² • Risk ve gelişim: veri yok
                 </div>
               </button>
             );

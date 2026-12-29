@@ -7,6 +7,7 @@ import { ensureAndLoadWallet, formatTRY, WALLET_CHANGED_EVENT } from "../../lib/
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { WalletModal } from "./WalletModal";
 import { TerronLogo } from "./ui/brand";
+import { ThemeToggle } from "@/lib/ui/theme";
 
 export function TopBar() {
   const pathname = usePathname();
@@ -82,6 +83,8 @@ export function TopBar() {
       </button>
 
       <div style={{ flex: 1 }} />
+
+      <ThemeToggle />
 
       <button
         onClick={() => setWalletOpen(true)}

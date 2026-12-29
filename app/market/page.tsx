@@ -242,6 +242,9 @@ export default function MarketPage() {
                           {e.p.title}
                         </span>
                         <span style={{ display: "block", fontSize: 12, color: "var(--t-text-3)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {e.p.is_real !== true ? (
+                            <span style={{ color: "var(--t-down)", fontWeight: 700, letterSpacing: 0.3, marginRight: 6 }}>SİMÜLASYON</span>
+                          ) : null}
                           {e.p.city}
                           {e.p.district ? ` · ${e.p.district}` : ""}
                         </span>

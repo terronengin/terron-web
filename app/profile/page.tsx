@@ -99,15 +99,14 @@ function NavRow({ label, onClick, danger }: { label: string; onClick: () => void
 }
 
 const THEME_SWATCH: Record<TemaKey, { bg: string; surface: string; accent: string; text: string }> = {
-  gece: { bg: "#07090e", surface: "#121620", accent: "#e3c377", text: "#f2efe8" },
-  fildisi: { bg: "#f6f3ec", surface: "#ffffff", accent: "#1f5a49", text: "#16181d" },
-  zumrut: { bg: "#06110d", surface: "#0f211a", accent: "#d9b96d", text: "#eef1ea" },
+  gunduz: { bg: "#f4f0e6", surface: "#ffffff", accent: "#a9823b", text: "#172b32" },
+  gece: { bg: "#101820", surface: "#1d2b33", accent: "#d9b868", text: "#f1f4f4" },
 };
 
 function ThemePicker() {
   const { tema, setTema } = useTema();
   return (
-    <div role="radiogroup" aria-label="Tema" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+    <div role="radiogroup" aria-label="Tema" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
       {TEMALAR.map((x) => {
         const s = THEME_SWATCH[x.key];
         const on = tema === x.key;

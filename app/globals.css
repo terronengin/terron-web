@@ -1,85 +1,60 @@
 @import "tailwindcss";
 
 /* =========================================================================
-   TERRON TASARIM SİSTEMİ
-   Üç tema: gece (varsayılan, koyu + şampanya altını), fildisi (açık), zumrut (koyu yeşil).
-   Yeni bileşenler yalnızca bu değişkenleri kullanır; tema değişince her şey birlikte değişir.
+   TERRON TASARIM SİSTEMİ — Rev.02/06
+   İki tema: gunduz (varsayılan, sıcak bej) ve gece (koyu petrol). Kullanıcı güneş/ay ile seçer.
+   Renkler PDF önerisinden; küçük yazıda kontrast için altın vurgu Gündüz'de bir ton koyulaştırıldı
+   (#A9823B beyaz üstünde ~3,3:1 → metin için #8A6A2B ~5:1; #A9823B dolgu/çizgi tonunda kalır).
+   Yeşil ayrı tema değil: yalnızca artış (yukarı ok + metin) için kullanılır.
    ========================================================================= */
 :root,
-[data-tema="gece"] {
-  /* Obsidyen: mavi tonsuz, sıcak gerçek siyah + şampanya altını */
-  --t-bg: #050505;
-  --t-bg-2: #0a0a0a;
-  --t-surface: #0f0f10;
-  --t-surface-2: #161617;
-  --t-surface-3: #1f1f20;
-  --t-line: rgba(255, 248, 230, 0.07);
-  --t-line-2: rgba(255, 248, 230, 0.12);
-  --t-text: #f4f1ea;
-  --t-text-2: rgba(244, 241, 234, 0.62);
-  --t-text-3: rgba(244, 241, 234, 0.4);
-  --t-accent: #dcbc72;
-  --t-accent-2: #a8853c;
-  --t-accent-soft: rgba(220, 188, 114, 0.11);
-  --t-accent-ink: #120e06;
-  --t-up: #3ddc97;
-  --t-up-soft: rgba(61, 220, 151, 0.12);
-  --t-down: #ff7a7a;
-  --t-down-soft: rgba(255, 122, 122, 0.12);
-  --t-info: #8fb4ff;
-  --t-shadow: 0 1px 0 rgba(255, 248, 230, 0.05) inset, 0 24px 48px rgba(0, 0, 0, 0.55);
-  --t-glow: radial-gradient(1100px 480px at 50% -18%, rgba(220, 188, 114, 0.075), transparent 62%);
-  color-scheme: dark;
-}
-
-[data-tema="fildisi"] {
-  --t-bg: #f5f2ea;
-  --t-bg-2: #efebe1;
+[data-tema="gunduz"] {
+  --t-bg: #f4f0e6;
+  --t-bg-2: #ede8dc;
   --t-surface: #ffffff;
-  --t-surface-2: #f8f6f0;
-  --t-surface-3: #efece4;
-  --t-line: rgba(20, 23, 31, 0.08);
-  --t-line-2: rgba(20, 23, 31, 0.14);
-  --t-text: #15181f;
-  --t-text-2: rgba(21, 24, 31, 0.64);
-  --t-text-3: rgba(21, 24, 31, 0.44);
-  --t-accent: #1f5a49;
-  --t-accent-2: #a98436;
-  --t-accent-soft: rgba(31, 90, 73, 0.09);
+  --t-surface-2: #faf8f2;
+  --t-surface-3: #f0ebe0;
+  --t-line: rgba(23, 43, 50, 0.09);
+  --t-line-2: rgba(23, 43, 50, 0.16);
+  --t-text: #172b32;
+  --t-text-2: rgba(23, 43, 50, 0.7);
+  --t-text-3: rgba(23, 43, 50, 0.52);
+  --t-accent: #8a6a2b;
+  --t-accent-2: #a9823b;
+  --t-accent-soft: rgba(169, 130, 59, 0.12);
   --t-accent-ink: #ffffff;
-  --t-up: #11885a;
-  --t-up-soft: rgba(17, 136, 90, 0.1);
-  --t-down: #c2413a;
-  --t-down-soft: rgba(194, 65, 58, 0.09);
-  --t-info: #2f5fd0;
-  --t-shadow: 0 1px 2px rgba(20, 23, 31, 0.04), 0 12px 32px rgba(20, 23, 31, 0.07);
-  --t-glow: radial-gradient(1200px 500px at 15% -10%, rgba(169, 132, 54, 0.1), transparent 60%);
+  --t-up: #11774f;
+  --t-up-soft: rgba(17, 119, 79, 0.1);
+  --t-down: #b4382f;
+  --t-down-soft: rgba(180, 56, 47, 0.09);
+  --t-info: #2a5aa8;
+  --t-shadow: 0 1px 2px rgba(23, 43, 50, 0.05), 0 12px 32px rgba(23, 43, 50, 0.08);
+  --t-glow: radial-gradient(1200px 500px at 15% -10%, rgba(169, 130, 59, 0.1), transparent 60%);
   color-scheme: light;
 }
 
-[data-tema="zumrut"] {
-  --t-bg: #04100d;
-  --t-bg-2: #071612;
-  --t-surface: #0b1d18;
-  --t-surface-2: #10261f;
-  --t-surface-3: #163028;
-  --t-line: rgba(220, 255, 240, 0.07);
-  --t-line-2: rgba(220, 255, 240, 0.13);
-  --t-text: #ecf4ef;
-  --t-text-2: rgba(236, 244, 239, 0.64);
-  --t-text-3: rgba(236, 244, 239, 0.42);
-  --t-accent: #d9b96d;
-  --t-accent-2: #a88a3e;
-  --t-accent-soft: rgba(217, 185, 109, 0.13);
-  --t-accent-ink: #0d1511;
-  --t-up: #5ce3a5;
-  --t-up-soft: rgba(92, 227, 165, 0.12);
-  --t-down: #ff8f7a;
-  --t-down-soft: rgba(255, 143, 122, 0.12);
-  --t-info: #8fd0ff;
-  --t-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 18px 40px rgba(0, 0, 0, 0.4);
-  --t-glow: radial-gradient(1200px 520px at 10% -10%, rgba(92, 227, 165, 0.08), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, rgba(217, 185, 109, 0.07), transparent 55%);
+[data-tema="gece"] {
+  --t-bg: #101820;
+  --t-bg-2: #131d26;
+  --t-surface: #18242c;
+  --t-surface-2: #1d2b33;
+  --t-surface-3: #25363f;
+  --t-line: rgba(241, 244, 244, 0.08);
+  --t-line-2: rgba(241, 244, 244, 0.14);
+  --t-text: #f1f4f4;
+  --t-text-2: rgba(241, 244, 244, 0.7);
+  --t-text-3: rgba(241, 244, 244, 0.5);
+  --t-accent: #d9b868;
+  --t-accent-2: #b8954a;
+  --t-accent-soft: rgba(217, 184, 104, 0.13);
+  --t-accent-ink: #14110a;
+  --t-up: #4fd69c;
+  --t-up-soft: rgba(79, 214, 156, 0.12);
+  --t-down: #ff8578;
+  --t-down-soft: rgba(255, 133, 120, 0.12);
+  --t-info: #8fb4ff;
+  --t-shadow: 0 1px 0 rgba(241, 244, 244, 0.04) inset, 0 20px 44px rgba(0, 0, 0, 0.45);
+  --t-glow: radial-gradient(1100px 480px at 50% -18%, rgba(217, 184, 104, 0.08), transparent 62%);
   color-scheme: dark;
 }
 

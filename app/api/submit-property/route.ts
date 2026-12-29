@@ -115,6 +115,13 @@ export async function POST(req: Request) {
       lng = geo.lng;
     }
 
+    // Rev.02/03: Türkiye ilanının koordinatı Türkiye sınırları dışındaysa reddet
+    // (canlıdaki "istanbul" test ilanı Kazakistan'a düşüyordu → Dünya 6.782 / Türkiye 6.781 farkı).
+    const ctry = normCountry(b.country || "Türkiye");
+    if (ctry === "turkiye" && !(lat >= 35.8 && lat <= 42.2 && lng >= 25.6 && lng <= 44.9)) {
+      return bad("Konum Türkiye sınırları dışında görünüyor. Adresi veya koordinatları kontrol edin.", 422);
+    }
+
     const minBuy = Math.max(1, Number(b.min_buy_m2) || 1);
     const maxBuy = Math.max(minBuy, Number(b.max_buy_m2) || b.available_m2);
     const price = Math.max(0, Number(b.price_per_m2) || 0);
@@ -178,4 +185,9 @@ export async function POST(req: Request) {
   } catch (e: any) {
     return bad(e?.message || "Beklenmeyen hata", 500);
   }
+}
+
+function normCountry(s: string): string {
+  const n = s.trim().toLocaleLowerCase("tr").replace(/ü/g, "u");
+  return n === "turkey" || n === "turkiye" || n === "tr" ? "turkiye" : n;
 }

@@ -96,7 +96,9 @@ export function PropertyDetail({
   const tooBig = m2 > maxBuy;
   const noFunds = balance != null && quote.totalCost > balance;
   const canBuy = m2 > 0 && !tooSmall && !tooBig && !noFunds && !busy && quote.totalCost > 0;
-  const verified = Boolean(p.is_verified) || p.listing_status === "approved";
+  // Rev.02/03-22: örnek (sistem üretimi) ilan açıkça SİMÜLASYON; "incelendi" yalnızca gerçek ilanda.
+  const simulated = p.is_real !== true;
+  const verified = !simulated && (Boolean(p.is_verified) || p.listing_status === "approved");
 
   async function buy() {
     setBusy(true);
@@ -123,7 +125,17 @@ export function PropertyDetail({
       <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-            {verified ? <Badge tone="good">✓ İlan incelendi</Badge> : <Badge tone="neutral">İnceleme bekliyor</Badge>}
+            {simulated ? (
+              <span title="Bu ilan örnek veridir; gerçek bir arsa veya gerçek fiyat değildir.">
+                <Badge tone="warn">SİMÜLASYON · örnek veri</Badge>
+              </span>
+            ) : verified ? (
+              <span title="Terron ekibi ilan bilgilerini ve yüklenen belgeleri kontrol etti. Bu bir bağımsız ekspertiz veya resmî onay değildir.">
+                <Badge tone="good">✓ Belgeler Terron tarafından incelendi</Badge>
+              </span>
+            ) : (
+              <Badge tone="neutral">İnceleme bekliyor</Badge>
+            )}
             {p.zoning_status ? <Badge>{p.zoning_status}</Badge> : null}
             {p.land_type ? <Badge>{p.land_type}</Badge> : null}
           </div>
