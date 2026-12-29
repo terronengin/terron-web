@@ -208,7 +208,9 @@ export default function PortfolioPage() {
     }
     // Ücretler dahil gerçek sonuç: hesaba geçen − ödenen (DB'deki profit_try ücretleri içermiyor).
     const realized = soldRows.reduce((s, x) => s + (Number(x.sell_net ?? 0) - Number(x.total_paid ?? 0)), 0);
-    return { invested, value, net, realized, pnl: value - invested, pnlPct: invested > 0 ? ((value - invested) / invested) * 100 : 0 };
+    // Rev.02/25: gerçekleşmemiş K/Z = şimdi satılsa ele geçecek (satış ücreti sonrası) − ödenen (alım ücreti dahil).
+    const unrealized = net - invested;
+    return { invested, value, net, realized, pnl: unrealized, pnlPct: invested > 0 ? (unrealized / invested) * 100 : 0 };
   }, [unified, soldRows]);
 
   // Arsa bazında: ödenen ↔ bugünkü değer (gerçek veriler; uydurma geçmiş grafiği yok).
@@ -303,7 +305,7 @@ export default function PortfolioPage() {
             <Card padding={22} style={{ marginBottom: 14 }}>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 22, alignItems: "center" }}>
                 <div>
-                  <Eyebrow>Portföy değeri</Eyebrow>
+                  <Eyebrow>Portföy değeri (Terron fiyatıyla)</Eyebrow>
                   {loading ? (
                     <Skeleton h={38} w={220} style={{ marginTop: 8 }} />
                   ) : (
@@ -316,12 +318,13 @@ export default function PortfolioPage() {
                     <span className="t-num" style={{ fontSize: 13, color: totals.pnl >= 0 ? "var(--t-up)" : "var(--t-down)", fontWeight: 600 }}>
                       {totals.pnl >= 0 ? "+" : "−"}₺{fmtTRY(Math.abs(totals.pnl))}
                     </span>
-                    <span style={{ fontSize: 12.5, color: "var(--t-text-3)" }}>yatırdığınıza göre</span>
+                    <span style={{ fontSize: 12.5, color: "var(--t-text-3)" }}>gerçekleşmemiş · ücretler sonrası</span>
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 18 }}>
                     <Stat label="Yatırılan" value={`₺${fmtTRY(totals.invested)}`} />
                     <Stat label="Şimdi satarsanız eline geçen" value={`₺${fmtTRY(totals.net)}`} />
-                    <Stat label="Gerçekleşen kâr" value={`${totals.realized >= 0 ? "+" : "−"}₺${fmtTRY(Math.abs(totals.realized))}`} tone={totals.realized >= 0 ? "up" : "down"} />
+                    <Stat label="Gerçekleşmemiş kâr/zarar" hint="Şimdi satılsa, %1 satış ücreti sonrası − ödenen" value={`${totals.pnl >= 0 ? "+" : "−"}₺${fmtTRY(Math.abs(totals.pnl))}`} tone={totals.pnl >= 0 ? "up" : "down"} />
+                    <Stat label="Gerçekleşen kâr/zarar" hint="Satılanlar: hesaba geçen − ödenen" value={`${totals.realized >= 0 ? "+" : "−"}₺${fmtTRY(Math.abs(totals.realized))}`} tone={totals.realized >= 0 ? "up" : "down"} />
                     <Stat label="Kullanılabilir bakiye" value={balance == null ? "—" : `₺${fmtTRY(balance)}`} />
                   </div>
                 </div>
@@ -409,6 +412,12 @@ export default function PortfolioPage() {
               <Pill active={tab === "satilan"} onClick={() => setTab("satilan")}>
                 Satılanlar · {soldRows.length}
               </Pill>
+              <div style={{ flex: 1 }} />
+              {(unified.length > 0 || soldRows.length > 0) && (
+                <Button variant="secondary" style={{ height: 36 }} onClick={() => downloadCsv(unified, soldRows)}>
+                  CSV indir
+                </Button>
+              )}
             </div>
 
             {loading ? (
@@ -597,9 +606,38 @@ export default function PortfolioPage() {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) {
+/** Rev.02/25: Excel'de Türkçe açılsın diye ; ayraç + UTF-8 BOM. Kişisel bilgi içermez (yalnızca arsa ve tutarlar). */
+function downloadCsv(active: UnifiedRow[], sold: SoldRow[]) {
+  const esc = (v: unknown) => {
+    const t = v == null ? "" : String(v);
+    return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const num = (v: number | null | undefined) => (v == null ? "" : String(Math.round(Number(v) * 100) / 100).replace(".", ","));
+  const lines: string[] = [];
+  lines.push(["Durum", "Arsa", "İl", "m²", "Tarih", "Ödenen (₺)", "Bugünkü değer (₺)", "Satılsa ele geçen (₺)", "Hesaba geçen (₺)", "Kâr/zarar (₺)", "Kâr/zarar türü"].join(";"));
+  for (const r of active)
+    lines.push(
+      ["Elde", r.title, r.city, num(r.m2), r.created_at.slice(0, 10), num(r.totalPaid), num(r.currentGross), num(r.sellNetTry), "", num(r.netVsPaid), "Gerçekleşmemiş"].map(esc).join(";")
+    );
+  for (const s of sold)
+    lines.push(
+      ["Satıldı", s.property_title ?? "", s.city ?? "", num(s.m2), s.sold_at.slice(0, 10), num(s.total_paid), "", "", num(s.sell_net), num(Number(s.sell_net) - Number(s.total_paid)), "Gerçekleşen"].map(esc).join(";")
+    );
+  lines.push("");
+  lines.push(esc("Değerler Terron fiyat formülüne göredir; bağımsız değerleme veya vergi belgesi değildir."));
+  const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `terron-portfoy-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function Stat({ label, value, tone, hint }: { label: string; value: string; tone?: "up" | "down"; hint?: string }) {
   return (
-    <div style={{ borderRadius: 14, background: "var(--t-surface-2)", border: "1px solid var(--t-line)", padding: "10px 12px" }}>
+    <div title={hint} style={{ borderRadius: 14, background: "var(--t-surface-2)", border: "1px solid var(--t-line)", padding: "10px 12px" }}>
       <div style={{ fontSize: 11.5, color: "var(--t-text-3)" }}>{label}</div>
       <div
         className="t-num"
@@ -607,6 +645,7 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "up
       >
         {value}
       </div>
+      {hint ? <div style={{ fontSize: 10.5, color: "var(--t-text-3)", marginTop: 3, lineHeight: 1.35 }}>{hint}</div> : null}
     </div>
   );
 }
@@ -615,7 +654,7 @@ function EmptyState() {
   const steps = [
     { n: "1", t: "Arsa seçin", d: "Haritada veya Market’te incelenmiş arsalara bakın." },
     { n: "2", t: "m² alın", d: "1 m²’den başlayarak istediğiniz kadar alın; ücret baştan belli." },
-    { n: "3", t: "Değerini izleyin", d: "Arsa değerlendikçe payınızın değeri de değişir; istediğinizde satın." },
+    { n: "3", t: "Değerini izleyin", d: "Payınızın değeri artabilir veya düşebilir; satış, alıcı bulunmasına bağlıdır." },
   ];
   return (
     <Card padding={24}>

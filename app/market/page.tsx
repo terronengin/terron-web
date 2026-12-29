@@ -4,19 +4,23 @@ import React, { useEffect, useMemo, useState } from "react";
 import { getCachedProperties } from "@/lib/propertiesCache";
 import { supabase } from "@/lib/supabaseClient";
 import type { PropertyRow } from "@/lib/terron/propertyRow";
-import { cityDemandMap, enrich, type Enriched } from "@/lib/ui/marketData";
+import { availableM2, cityDemandMap, enrich, type Enriched } from "@/lib/ui/marketData";
 import { AppShell } from "../components/AppShell";
 import { PropertyDetail } from "../components/market/PropertyDetail";
 import { LandThumb } from "../components/ui/brand";
 import { Card, Delta, Eyebrow, FillBar, fmtTRY, Page, PageTitle, Pill, Skeleton } from "../components/ui/kit";
 
-type SortKey = "one" | "yukselen" | "uygun" | "dolu";
-const SORTS: { key: SortKey; label: string }[] = [
-  { key: "one", label: "Öne çıkan" },
-  { key: "yukselen", label: "Eğilimi güçlü" },
-  { key: "uygun", label: "Uygun m²" },
-  { key: "dolu", label: "En çok talep" },
+type SortKey = "one" | "yukselen" | "uygun" | "dolu" | "kalan";
+// Rev.02/21: her sıralamanın ölçülebilir tanımı ekranda yazar (gizli "öne çıkarma" yok).
+const SORTS: { key: SortKey; label: string; def: string }[] = [
+  { key: "one", label: "Öne çıkan", def: "Formül: il ortalama doluluğu × 2 + 30 günlük bölge eğilimi ÷ 10. Ücretli öne çıkarma yoktur." },
+  { key: "uygun", label: "En düşük m² fiyatı", def: "Terron m² fiyatı, düşükten yükseğe." },
+  { key: "dolu", label: "En dolu", def: "Satılmış alan ÷ toplam alan, yüksekten düşüğe." },
+  { key: "kalan", label: "En çok kalan alan", def: "Satılabilir kalan m², çoktan aza." },
+  { key: "yukselen", label: "Bölge eğilimi (30 gün)", def: "İlan kaydındaki 30 günlük bölge eğilimi, yüksekten düşüğe. Gerçekleşen işlem fiyatı değildir." },
 ];
+const FAV_KEY = "terron_favoriler";
+const MAX_CMP = 4;
 
 function useIsWide(min = 980) {
   const [wide, setWide] = useState(true);
@@ -41,8 +45,30 @@ export default function MarketPage() {
   // 6.800 satırı birden çizmek telefonda ağır; 60'ar gösterilir (arama/filtre değişince başa döner).
   const PAGE_SIZE = 60;
   const [shown, setShown] = useState(PAGE_SIZE);
-  useEffect(() => setShown(PAGE_SIZE), [q, city, sort]);
   const wide = useIsWide(960);
+  const [favs, setFavs] = useState<string[]>([]);
+  const [onlyFav, setOnlyFav] = useState(false);
+  const [cmp, setCmp] = useState<string[]>([]);
+  const [cmpOpen, setCmpOpen] = useState(false);
+  useEffect(() => {
+    try {
+      setFavs(JSON.parse(localStorage.getItem(FAV_KEY) || "[]"));
+    } catch {
+      /* boş */
+    }
+  }, []);
+  const toggleFav = (id: string) =>
+    setFavs((f) => {
+      const n = f.includes(id) ? f.filter((x) => x !== id) : [...f, id];
+      try {
+        localStorage.setItem(FAV_KEY, JSON.stringify(n));
+      } catch {
+        /* boş */
+      }
+      return n;
+    });
+  useEffect(() => setShown(PAGE_SIZE), [q, city, sort, onlyFav]);
+  const toggleCmp = (id: string) => setCmp((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length >= MAX_CMP ? c : [...c, id]));
 
   useEffect(() => {
     let off = false;
@@ -68,6 +94,7 @@ export default function MarketPage() {
     const s = q.trim().toLocaleLowerCase("tr-TR");
     const out = enriched.filter((e) => {
       if (city && e.p.city !== city) return false;
+      if (onlyFav && !favs.includes(e.p.id)) return false;
       if (!s) return true;
       return `${e.p.title} ${e.p.city} ${e.p.district ?? ""} ${e.p.neighborhood ?? ""}`.toLocaleLowerCase("tr-TR").includes(s);
     });
@@ -76,9 +103,10 @@ export default function MarketPage() {
       yukselen: (a, b) => b.change30 - a.change30,
       uygun: (a, b) => a.price - b.price,
       dolu: (a, b) => b.fill - a.fill,
+      kalan: (a, b) => availableM2(b.p) - availableM2(a.p),
     };
     return out.sort(by[sort]);
-  }, [enriched, q, city, sort]);
+  }, [enriched, q, city, sort, onlyFav, favs]);
 
   // Geniş ekranda ilk ilan otomatik seçili olsun — sağ panel boş kalmasın.
   useEffect(() => {
@@ -146,6 +174,9 @@ export default function MarketPage() {
 
         {/* Filtreler */}
         <div className="t-scroll" style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8 }}>
+          <Pill active={onlyFav} onClick={() => setOnlyFav((v) => !v)}>
+            ★ Favoriler <span style={{ opacity: 0.55, marginLeft: 4 }}>{favs.length}</span>
+          </Pill>
           <Pill active={!city} onClick={() => setCity("")}>
             Tüm iller
           </Pill>
@@ -177,6 +208,9 @@ export default function MarketPage() {
               {s.label}
             </button>
           ))}
+        </div>
+        <div style={{ fontSize: 12, color: "var(--t-text-3)", margin: "-6px 0 14px" }}>
+          Sıralama ölçütü: {SORTS.find((s) => s.key === sort)?.def}
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: wide ? "minmax(0, 1.25fr) minmax(380px, 1fr)" : "1fr", gap: 18, alignItems: "start" }}>
@@ -216,22 +250,32 @@ export default function MarketPage() {
             ) : (
               list.slice(0, shown).map((e) => {
                 const active = e.p.id === selectedId;
+                const fav = favs.includes(e.p.id);
+                const inCmp = cmp.includes(e.p.id);
                 return (
-                  <button
+                  <div
                     key={e.p.id}
+                    style={{
+                      display: "flex",
+                      alignItems: "stretch",
+                      borderBottom: "1px solid var(--t-line)",
+                      background: active ? "var(--t-surface-2)" : "transparent",
+                      boxShadow: active ? "inset 3px 0 0 var(--t-accent)" : "none",
+                    }}
+                  >
+                  <button
                     onClick={() => setSelectedId(e.p.id)}
                     className="t-row-hover t-focus"
                     style={{
+                      flex: 1,
+                      minWidth: 0,
                       display: "grid",
                       gridTemplateColumns: cols,
                       gap: 12,
                       alignItems: "center",
-                      width: "100%",
-                      padding: "12px 16px",
+                      padding: "12px 4px 12px 16px",
                       border: "none",
-                      borderBottom: "1px solid var(--t-line)",
-                      background: active ? "var(--t-surface-2)" : "transparent",
-                      boxShadow: active ? "inset 3px 0 0 var(--t-accent)" : "none",
+                      background: "transparent",
                       color: "var(--t-text)",
                       cursor: "pointer",
                       textAlign: "left",
@@ -269,6 +313,29 @@ export default function MarketPage() {
                       <Delta value={e.change30} size={12} />
                     </span>
                   </button>
+                  <span style={{ display: "grid", alignContent: "center", gap: 4, padding: "0 10px 0 6px" }}>
+                    <button
+                      type="button"
+                      aria-label={fav ? "Favorilerden çıkar" : "Favorilere ekle"}
+                      aria-pressed={fav}
+                      onClick={() => toggleFav(e.p.id)}
+                      style={{ width: 30, height: 28, borderRadius: 8, border: "1px solid var(--t-line-2)", background: "transparent", color: fav ? "var(--t-accent)" : "var(--t-text-3)", cursor: "pointer", fontSize: 15 }}
+                    >
+                      {fav ? "★" : "☆"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={inCmp ? "Karşılaştırmadan çıkar" : "Karşılaştırmaya ekle"}
+                      aria-pressed={inCmp}
+                      title={!inCmp && cmp.length >= MAX_CMP ? `En fazla ${MAX_CMP} arsa karşılaştırılabilir` : "Karşılaştır"}
+                      disabled={!inCmp && cmp.length >= MAX_CMP}
+                      onClick={() => toggleCmp(e.p.id)}
+                      style={{ width: 30, height: 28, borderRadius: 8, border: `1px solid ${inCmp ? "var(--t-accent)" : "var(--t-line-2)"}`, background: inCmp ? "var(--t-accent-soft)" : "transparent", color: inCmp ? "var(--t-accent)" : "var(--t-text-3)", cursor: "pointer", fontSize: 13, fontWeight: 700 }}
+                    >
+                      ⇄
+                    </button>
+                  </span>
+                  </div>
                 );
               })
             )}
@@ -308,6 +375,50 @@ export default function MarketPage() {
         </div>
       </Page>
 
+      {cmp.length > 0 && !cmpOpen && (
+        <div
+          style={{
+            position: "absolute",
+            left: "50%",
+            bottom: 86,
+            transform: "translateX(-50%)",
+            zIndex: 25,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            padding: "10px 12px 10px 16px",
+            borderRadius: 999,
+            background: "var(--t-surface-3)",
+            border: "1px solid var(--t-line-2)",
+            boxShadow: "var(--t-shadow)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          <span style={{ fontSize: 13.5 }}>
+            <b>{cmp.length}</b> / {MAX_CMP} arsa seçildi
+          </span>
+          <button type="button" onClick={() => setCmp([])} style={{ border: "none", background: "transparent", color: "var(--t-text-3)", cursor: "pointer", fontSize: 13 }}>
+            Temizle
+          </button>
+          <button
+            type="button"
+            disabled={cmp.length < 2}
+            onClick={() => setCmpOpen(true)}
+            style={{ padding: "8px 14px", borderRadius: 999, border: "none", background: cmp.length < 2 ? "var(--t-surface-2)" : "var(--t-accent)", color: cmp.length < 2 ? "var(--t-text-3)" : "#fff", fontWeight: 700, cursor: cmp.length < 2 ? "default" : "pointer" }}
+          >
+            {cmp.length < 2 ? "En az 2 seçin" : "Karşılaştır"}
+          </button>
+        </div>
+      )}
+
+      {cmpOpen && (
+        <CompareDialog
+          rows={cmp.map((id) => enriched.find((e) => e.p.id === id)).filter((x): x is Enriched => Boolean(x))}
+          onRemove={(id) => setCmp((c) => c.filter((x) => x !== id))}
+          onClose={() => setCmpOpen(false)}
+        />
+      )}
+
       {/* Detay (dar ekran: tam ekran sayfa) */}
       {!wide && selected && (
         <div
@@ -324,5 +435,87 @@ export default function MarketPage() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+/** Rev.02/21: 2–4 arsayı yan yana; her satırın kaynağı yazar, en iyi değer vurgulanmaz (öneri değil). */
+function CompareDialog({ rows, onRemove, onClose }: { rows: Enriched[]; onRemove: (id: string) => void; onClose: () => void }) {
+  useEffect(() => {
+    if (rows.length < 2) onClose();
+  }, [rows.length, onClose]);
+  const n = (v: number) => new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(v);
+  const budget = 100000;
+  const facts: { k: string; src: string; v: (e: Enriched) => React.ReactNode }[] = [
+    { k: "Veri türü", src: "", v: (e) => (e.p.is_real === true ? (e.p.is_verified ? "Gerçek · belgeler incelendi" : "Gerçek · inceleme bekliyor") : <b style={{ color: "var(--t-down)" }}>SİMÜLASYON</b>) },
+    { k: "Konum", src: "ilan sahibi beyanı", v: (e) => [e.p.neighborhood, e.p.district, e.p.city].filter(Boolean).join(", ") },
+    { k: "m² fiyatı", src: "Terron formülü", v: (e) => `₺${fmtTRY(e.price)}` },
+    { k: "Toplam alan", src: "ilan", v: (e) => `${n(Number(e.p.total_area_m2 ?? 0))} m²` },
+    { k: "Kalan alan", src: "ilan kaydı", v: (e) => `${n(availableM2(e.p))} m²` },
+    { k: "Doluluk", src: "satılan ÷ toplam", v: (e) => `%${(e.fill * 100).toFixed(1).replace(".", ",")}` },
+    { k: "Bölge eğilimi (30 gün)", src: "ilan kaydı, işlem değil", v: (e) => `%${e.change30.toFixed(2).replace(".", ",")}` },
+    { k: "En az alım", src: "ilan", v: (e) => `${n(Math.max(1, Number(e.p.min_buy_m2 ?? 1)))} m²` },
+    { k: "İmar durumu", src: "ilan sahibi beyanı", v: (e) => e.p.zoning_status || "veri yok" },
+    { k: "Ada / parsel", src: "ilan sahibi beyanı", v: (e) => (e.p.ada_no || e.p.parcel_no ? `${e.p.ada_no || "—"} / ${e.p.parcel_no || "—"}` : "veri yok") },
+    { k: `₺${n(budget)} ile alınabilecek`, src: "%0,5 alım ücreti dahil, vergi hariç", v: (e) => `${n(Math.floor(budget / (e.price * 1.005)))} m²` },
+    { k: "Risk ve gelişim puanı", src: "belgeli dayanak yok", v: () => "veri yok" },
+  ];
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Arsa karşılaştırma"
+      onClick={onClose}
+      style={{ position: "absolute", inset: 0, zIndex: 45, background: "rgba(0,0,0,0.55)", backdropFilter: "blur(4px)", display: "grid", placeItems: "center", padding: 12 }}
+    >
+      <div onClick={(ev) => ev.stopPropagation()} className="t-scroll" style={{ width: "100%", maxWidth: 1100, maxHeight: "calc(100dvh - 40px)", overflow: "auto", background: "var(--t-surface)", border: "1px solid var(--t-line-2)", borderRadius: 18, padding: 18 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+          <div style={{ fontSize: 19, fontWeight: 700, flex: 1 }}>Karşılaştırma</div>
+          <button type="button" onClick={onClose} style={{ height: 34, padding: "0 14px", borderRadius: 10, border: "1px solid var(--t-line-2)", background: "transparent", color: "var(--t-text)", cursor: "pointer", fontWeight: 600 }}>
+            Kapat
+          </button>
+        </div>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5, minWidth: 180 + rows.length * 170 }}>
+            <thead>
+              <tr>
+                <th style={{ width: 180 }} />
+                {rows.map((e) => (
+                  <th key={e.p.id} style={{ textAlign: "left", verticalAlign: "top", padding: "0 10px 12px" }}>
+                    <LandThumb lat={e.p.latitude} lng={e.p.longitude} width={300} height={150} zoom={14.6} radius={10} />
+                    <div style={{ fontWeight: 650, marginTop: 8, lineHeight: 1.3 }}>{e.p.title}</div>
+                    <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
+                      <a href={`/arsa/${e.p.id}`} style={{ fontSize: 12, color: "var(--t-accent)", fontWeight: 600 }}>
+                        Terminal →
+                      </a>
+                      <button type="button" onClick={() => onRemove(e.p.id)} style={{ border: "none", background: "transparent", color: "var(--t-text-3)", cursor: "pointer", fontSize: 12, padding: 0 }}>
+                        Çıkar
+                      </button>
+                    </div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {facts.map((f) => (
+                <tr key={f.k} style={{ borderTop: "1px solid var(--t-line)" }}>
+                  <td style={{ padding: "10px 10px 10px 0", verticalAlign: "top" }}>
+                    <div style={{ fontWeight: 650 }}>{f.k}</div>
+                    {f.src ? <div style={{ fontSize: 11, color: "var(--t-text-3)" }}>{f.src}</div> : null}
+                  </td>
+                  {rows.map((e) => (
+                    <td key={e.p.id} className="t-num" style={{ padding: "10px", verticalAlign: "top" }}>
+                      {f.v(e)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ fontSize: 11.5, color: "var(--t-text-3)", marginTop: 10, lineHeight: 1.5 }}>
+          Bu tablo bir yatırım tavsiyesi değildir; değerler ilan kaydı ve Terron fiyat formülünden gelir, bağımsız değerleme değildir.
+        </div>
+      </div>
+    </div>
   );
 }
