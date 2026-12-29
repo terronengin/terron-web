@@ -31,7 +31,7 @@ function trError(message: string): string {
   if (m.includes("user already registered")) return "Bu e-posta ile zaten bir hesap var. Giriş yapmayı deneyin.";
   if (m.includes("password should be at least")) return "Şifre en az 6 karakter olmalı.";
   if (m.includes("rate limit") || m.includes("too many")) return "Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar deneyin.";
-  if (m.includes("invalid email") || m.includes("unable to validate email")) return "Geçerli bir e-posta adresi girin.";
+  if (m.includes("invalid email") || m.includes("unable to validate email") || (m.includes("email address") && m.includes("is invalid"))) return "Geçerli bir e-posta adresi girin.";
   if (m.includes("network") || m.includes("fetch")) return "Bağlantı kurulamadı. İnternetinizi kontrol edin.";
   return message;
 }
