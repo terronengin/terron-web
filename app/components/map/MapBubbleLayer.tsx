@@ -293,20 +293,24 @@ function OrbMarker({ feature, level, onMarkerClick, offsetX = 0, offsetY = 0 }: 
               bottom: "100%",
               transform: "translate(-50%, -6px)",
               whiteSpace: "nowrap",
-              padding: "6px 10px",
-              borderRadius: 10,
-              background: t.fill,
+              padding: "7px 12px 8px",
+              borderRadius: 12,
+              background: tema === "gece" ? "rgba(22,31,37,0.82)" : "rgba(255,250,240,0.86)",
+              backdropFilter: "blur(10px) saturate(1.2)",
+              WebkitBackdropFilter: "blur(10px) saturate(1.2)",
               color: t.text,
-              border: `1px solid ${t.stroke}`,
-              fontSize: 12,
-              fontWeight: 600,
+              border: `1px solid ${tema === "gece" ? "rgba(217,184,104,0.45)" : "rgba(154,116,48,0.4)"}`,
               pointerEvents: "none",
-              boxShadow: `0 4px 12px ${t.shadow}`,
+              boxShadow: `0 8px 22px ${t.shadow}`,
+              textAlign: "center",
             }}
           >
-            {name ? <b>{name}</b> : null}
-            {name ? " · " : ""}
-            {full}
+            {name ? (
+              <div style={{ fontSize: 9.5, letterSpacing: "0.16em", textTransform: "uppercase", opacity: 0.7, fontWeight: 600 }}>{name}</div>
+            ) : null}
+            <div style={{ fontSize: 13.5, fontWeight: 700, fontVariantNumeric: "tabular-nums", marginTop: name ? 1 : 0 }}>
+              {count.toLocaleString("tr-TR")} <span style={{ fontWeight: 500, opacity: 0.75, fontSize: 12 }}>arsa</span>
+            </div>
           </div>
         )}
       </div>

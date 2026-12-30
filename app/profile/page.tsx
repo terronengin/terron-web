@@ -148,6 +148,14 @@ export default function ProfilePage() {
   const [info, setInfo] = useState<ProfileInfo | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState("");
+  // Şifre sıfırlama bağlantısından gelindi mi (/profile?sifre=yeni)
+  const [recovery, setRecovery] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("sifre") !== "yeni") return;
+    setRecovery(true);
+    const t = window.setTimeout(() => document.getElementById("sifre")?.scrollIntoView({ behavior: "smooth", block: "center" }), 600);
+    return () => window.clearTimeout(t);
+  }, []);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [pwSaving, setPwSaving] = useState(false);
   const [pwMsg, setPwMsg] = useState<{ text: string; error?: boolean } | null>(null);
@@ -457,7 +465,12 @@ export default function ProfilePage() {
               </div>
 
               {/* Şifre değiştir */}
-              <div style={{ ...card, marginBottom: 14 }}>
+              <div id="sifre" style={{ ...card, marginBottom: 14, ...(recovery ? { outline: "2px solid var(--t-accent)", outlineOffset: 2 } : {}) }}>
+                {recovery && (
+                  <div role="status" style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 10, background: "var(--t-accent-soft)", color: "var(--t-text)", fontSize: 13.5, lineHeight: 1.5 }}>
+                    E-postadaki bağlantıyla giriş yaptınız. Şimdi <b>yeni şifrenizi</b> iki kez yazıp kaydedin.
+                  </div>
+                )}
                 <div style={{ fontSize: 15, fontWeight: 650, marginBottom: 12 }}>{t("profile.changePassword")}</div>
                 <input
                   type="password"

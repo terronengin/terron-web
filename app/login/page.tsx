@@ -24,8 +24,13 @@ function useDarkTheme() {
 type ViewMode = "login" | "register" | "forgot";
 
 /** Girişten sonra gidilecek yer: ?sonra=demo ile gelindiyse demo sayfası, yoksa harita. */
+/** Şifre sıfırlama e-postasındaki bağlantı #...type=recovery ile döner (sayfa açılır açılmaz okunur; kütüphane adresi temizler). */
+const RECOVERY_AT_LOAD = typeof window !== "undefined" && window.location.hash.includes("type=recovery");
+
 function afterLoginPath(): string {
   if (typeof window === "undefined") return "/dashboard";
+  // Şifre sıfırlama bağlantısından gelindiyse doğrudan yeni şifre ekranı.
+  if (RECOVERY_AT_LOAD) return "/profile?sifre=yeni";
   return new URLSearchParams(window.location.search).get("sonra") === "demo" ? "/demo" : "/dashboard";
 }
 
@@ -76,6 +81,10 @@ export default function LoginPage() {
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) router.push(afterLoginPath());
     });
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") router.push("/profile?sifre=yeni");
+    });
+    return () => sub.subscription.unsubscribe();
   }, [router]);
 
   function showMessage(text: string, error = false) {

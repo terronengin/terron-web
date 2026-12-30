@@ -147,7 +147,7 @@ export function FlatTurkeyMap({ title, body, onRetry, retryLabel }: { title: str
               style={{
                 position: "absolute",
                 left: `${Math.min(80, Math.max(10, (hc.x / W) * 100))}%`,
-                top: `calc(${(hc.y / H) * 100}% - 58px)`,
+                top: `calc(${(hc.y / H) * 100}% - 50px)`,
                 transform: "translate(-50%, -100%)",
                 zIndex: 4,
                 pointerEvents: "none",
@@ -160,7 +160,10 @@ export function FlatTurkeyMap({ title, body, onRetry, retryLabel }: { title: str
                 boxShadow: "0 6px 18px rgba(0,0,0,0.18)",
               }}
             >
-              <b>{hc.city}</b> · {hc.n.toLocaleString("tr-TR")} arsa
+              <div style={{ fontSize: 9.5, letterSpacing: "0.16em", textTransform: "uppercase", opacity: 0.7, fontWeight: 600, textAlign: "center" }}>{hc.city}</div>
+              <div style={{ fontSize: 13.5, fontWeight: 700, textAlign: "center", fontVariantNumeric: "tabular-nums" }}>
+                {hc.n.toLocaleString("tr-TR")} <span style={{ fontWeight: 500, opacity: 0.75, fontSize: 12 }}>arsa</span>
+              </div>
             </div>
           )}
         </div>
