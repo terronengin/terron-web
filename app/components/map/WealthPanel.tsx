@@ -245,13 +245,13 @@ export function WealthPanel({ userId }: { userId: string | null }) {
       aria-label="Varlık özeti"
       style={{
         position: "absolute",
-        right: narrow ? 10 : 12,
+        right: narrow ? 8 : 12,
         top: narrow ? 100 : 106,
-        width: narrow ? 196 : 268,
+        width: narrow ? 158 : 196,
         pointerEvents: "auto",
         zIndex: 4,
-        padding: narrow ? "12px 13px" : "16px 18px",
-        borderRadius: 18,
+        padding: narrow ? "8px 10px" : "10px 12px",
+        borderRadius: 14,
         background: "color-mix(in srgb, var(--t-surface) 86%, transparent)",
         backdropFilter: "blur(14px) saturate(1.2)",
         WebkitBackdropFilter: "blur(14px) saturate(1.2)",
@@ -270,11 +270,11 @@ export function WealthPanel({ userId }: { userId: string | null }) {
       `}</style>
 
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span style={{ fontSize: 10.5, letterSpacing: "0.16em", textTransform: "uppercase", color: "var(--t-text-3)", fontWeight: 650, flex: 1 }}>
+        <span style={{ fontSize: 9.5, letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--t-text-3)", fontWeight: 650, flex: 1 }}>
           Toplam varlık
         </span>
         {demo && (
-          <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: "0.08em", padding: "2px 6px", borderRadius: 6, background: "var(--t-down)", color: "#fff" }}>SANAL</span>
+          <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: "0.08em", padding: "1px 5px", borderRadius: 5, background: "var(--t-down)", color: "#fff" }}>SANAL</span>
         )}
         <button
           type="button"
@@ -282,9 +282,9 @@ export function WealthPanel({ userId }: { userId: string | null }) {
           aria-pressed={sound}
           aria-label={sound ? "Sesi kapat" : "Sesi aç"}
           title={sound ? "Sesi kapat" : "Sesi aç"}
-          style={{ width: 30, height: 30, margin: "-6px -6px -6px 0", borderRadius: 9, border: "none", background: "transparent", color: sound ? "var(--t-accent)" : "var(--t-text-3)", cursor: "pointer", display: "grid", placeItems: "center" }}
+          style={{ width: 26, height: 26, margin: "-5px -5px -5px 0", borderRadius: 9, border: "none", background: "transparent", color: sound ? "var(--t-accent)" : "var(--t-text-3)", cursor: "pointer", display: "grid", placeItems: "center" }}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
             <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
             {sound ? (
               <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -298,11 +298,11 @@ export function WealthPanel({ userId }: { userId: string | null }) {
       <div
         className="t-display"
         style={{
-          fontSize: narrow ? 27 : 38,
+          fontSize: narrow ? 18 : 22,
           fontWeight: 500,
-          letterSpacing: -0.8,
-          marginTop: 4,
-          minHeight: narrow ? 30 : 42,
+          letterSpacing: -0.3,
+          marginTop: 2,
+          minHeight: narrow ? 20 : 25,
           color: flash === 1 ? "var(--t-up)" : flash === -1 ? "var(--t-down)" : "var(--t-text)",
           transition: "color 0.6s ease",
         }}
@@ -310,34 +310,31 @@ export function WealthPanel({ userId }: { userId: string | null }) {
         {snap ? <Odometer value={total} /> : <span style={{ opacity: 0.35 }}>₺ —</span>}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 12 }}>
+      <div style={{ display: "grid", gap: 3, marginTop: 7 }}>
         {[
           ["Nakit", snap?.cash],
           ["Yatırımda", snap?.invest],
         ].map(([l, v]) => (
-          <div key={String(l)} style={{ borderRadius: 12, background: "var(--t-surface-2)", border: "1px solid var(--t-line)", padding: "8px 10px", minWidth: 0 }}>
-            <div style={{ fontSize: 11, color: "var(--t-text-3)" }}>{l}</div>
-            <div className="t-num" style={{ fontSize: narrow ? 13 : 15, fontWeight: 650, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {snap ? `₺${fmt(Number(v ?? 0))}` : "—"}
-            </div>
+          <div key={String(l)} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: narrow ? 11 : 12 }}>
+            <span style={{ color: "var(--t-text-3)" }}>{l}</span>
+            <span className="t-num" style={{ fontWeight: 600 }}>{snap ? `₺${fmt(Number(v ?? 0))}` : "—"}</span>
           </div>
         ))}
       </div>
 
-      <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--t-line)", display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
-        <span style={{ fontSize: 11.5, color: "var(--t-text-3)" }}>Yatırım kâr / zarar</span>
-        <span className="t-num" style={{ fontWeight: 700, fontSize: narrow ? 13 : 14.5, color: !snap || snap.cost === 0 ? "var(--t-text-2)" : up ? "var(--t-up)" : "var(--t-down)", whiteSpace: "nowrap" }}>
+      <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid var(--t-line)", display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 6 }}>
+        <span style={{ fontSize: narrow ? 11 : 12, color: "var(--t-text-3)" }}>Kâr / zarar</span>
+        <span className="t-num" style={{ fontWeight: 700, fontSize: narrow ? 11 : 12, color: !snap || snap.cost === 0 ? "var(--t-text-2)" : up ? "var(--t-up)" : "var(--t-down)", whiteSpace: "nowrap" }}>
           {!snap ? "—" : snap.cost === 0 ? "₺0" : `${up ? "▲ +" : "▼ −"}₺${fmt(Math.abs(snap.pl))}`}
           {snap && snap.cost > 0 ? (
-            <span style={{ fontWeight: 600, fontSize: 11.5, marginLeft: 5 }}>
+            <span style={{ fontWeight: 600, fontSize: 10.5, marginLeft: 4 }}>
               %{Math.abs(plPct).toFixed(1).replace(".", ",")}
             </span>
           ) : null}
         </span>
       </div>
-      <div style={{ fontSize: 10, color: "var(--t-text-3)", marginTop: 6, lineHeight: 1.4 }}>
-        Yatırım değeri Terron fiyatına göre tahminidir; satış alıcı bulunmasına bağlıdır.
-        {demo ? " Sanal para — gerçek değildir." : ""}
+      <div style={{ fontSize: 9.5, color: "var(--t-text-3)", marginTop: 4 }} title="Yatırım değeri Terron fiyatına göre tahminidir; satış alıcı bulunmasına bağlıdır.">
+        {demo ? "Sanal para · tahmini değer" : "Tahmini değer"}
       </div>
     </div>
   );
