@@ -1,5 +1,6 @@
 "use client";
 
+import { displayTitle, placeLabel } from "@/lib/ui/placeName";
 import React, { useEffect, useMemo, useState } from "react";
 import type { PropertyRow } from "@/lib/terron/propertyRow";
 import { executePropertyBuy, getActiveBuyQuote } from "@/lib/buyFlow";
@@ -156,9 +157,9 @@ export function PropertyDetail({
             {p.zoning_status ? <Badge>{p.zoning_status}</Badge> : null}
             {p.land_type ? <Badge>{p.land_type}</Badge> : null}
           </div>
-          <h2 className="t-display" style={{ margin: 0, fontSize: 27, fontWeight: 500, letterSpacing: -0.4, lineHeight: 1.12 }}>{p.title}</h2>
+          <h2 className="t-display" style={{ margin: 0, fontSize: 27, fontWeight: 500, letterSpacing: -0.4, lineHeight: 1.12 }}>{displayTitle(p)}</h2>
           <div style={{ marginTop: 3, fontSize: 13, color: "var(--t-text-2)" }}>
-            {[p.neighborhood, p.district, p.city].filter(Boolean).join(", ")}
+            {placeLabel(p, true)}
           </div>
           <a href={`/arsa/${p.id}`} style={{ display: "inline-block", marginTop: 6, fontSize: 12.5, fontWeight: 650, color: "var(--t-accent)" }}>
             Arsa Terminali: tüm ayrıntılar, işlemler ve kaynaklar →
@@ -326,7 +327,7 @@ export function PropertyDetail({
               const gain = net - quote.totalCost;
               return (
                 <div key={s.label} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5, padding: "3px 0" }}>
-                  <span style={{ color: "var(--t-text-2)" }}>{s.label}, satarsanız</span>
+                  <span style={{ color: "var(--t-text-2)" }}>{s.label}, alıcı bulunursa</span>
                   <span className="t-num" style={{ fontWeight: 650 }}>
                     ₺{fmtTRY(net)}{" "}
                     <span style={{ color: gain >= 0 ? "var(--t-up)" : "var(--t-down)" }}>
@@ -496,13 +497,14 @@ export function PropertyDetail({
         <Divider />
         <Row label="En az alım" value={fmtM2(minBuy)} />
         <Divider />
-        <Row label="Arsa sahibi" value={p.owner_display_name || "Doğrulanmış sahip"} />
+        <Row label="Arsa sahibi" value={simulated ? "Örnek veri — sahip yok" : verified ? p.owner_display_name || "Kimliği Terron tarafından incelendi (gizli)" : "İnceleme bekliyor"} />
       </div>
 
-      {(p.summary_line || p.around_text || p.ai_summary) && (
+      {/* Rev.03/04: sistem üretimi özetler (ai_summary) dayanaksız yüzdeler içerdiği için gösterilmez; yalnızca gerçek ilanda sahibin metni. */}
+      {!simulated && (p.listing_description || p.around_text) && (
         <div style={{ fontSize: 13, lineHeight: 1.65, color: "var(--t-text-2)" }}>
-          <Eyebrow style={{ marginBottom: 6 }}>Çevre ve özet</Eyebrow>
-          {p.summary_line || p.ai_summary || p.around_text}
+          <Eyebrow style={{ marginBottom: 6 }}>İlan sahibinin açıklaması</Eyebrow>
+          {p.listing_description || p.around_text}
         </div>
       )}
     </div>

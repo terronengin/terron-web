@@ -1,9 +1,10 @@
 "use client";
 
 import type { Feature, FeatureCollection, Point } from "geojson";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Marker, useMap } from "react-map-gl/mapbox";
 import type { CountPointProps, MapLevel } from "./map.types";
+import { DROP_TOKENS, TerronDrop, compactCount } from "./TerronDrop";
 
 type DeclutterPoint = { key: string; x: number; y: number; count: number };
 
@@ -203,214 +204,111 @@ type OrbMarkerProps = {
   offsetY?: number;
 };
 
-function ParcelDropletMarker({
-  feature,
-  zoom,
-  onMarkerClick,
-}: {
-  feature: Feature<Point, CountPointProps>;
-  zoom: number;
-  onMarkerClick?: MapBubbleLayerProps["onMarkerClick"];
-}) {
+function useTema(): "gunduz" | "gece" {
+  const [t, setT] = useState<"gunduz" | "gece">("gece");
+  useEffect(() => {
+    const read = () => setT(document.documentElement.getAttribute("data-tema") === "gece" ? "gece" : "gunduz");
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-tema"] });
+    return () => mo.disconnect();
+  }, []);
+  return t;
+}
+
+/** Rev.03/02: görsel 28–40 px, dokunma hedefi en az 44 px. */
+function dropPx(level: MapLevel): number {
+  switch (level) {
+    case "region":
+      return 38;
+    case "city":
+      return 34;
+    case "district":
+      return 31;
+    case "neighborhood":
+      return 28;
+    default:
+      return 22;
+  }
+}
+
+/**
+ * Rev.03/01–02: Terron damlası. 1 arsa → küçük işaret, 2+ → sayı damlası (1.000+ kısaltılır).
+ * Bölge adı ve tam adet yalnızca üzerine gelince / odaklanınca kartta görünür; haritada kalın çizgi ve büyük rakam yok.
+ */
+function OrbMarker({ feature, level, onMarkerClick, offsetX = 0, offsetY = 0 }: OrbMarkerProps) {
   const [lng, lat] = feature.geometry.coordinates;
   const props = feature.properties;
   const count = Number(props?.count ?? 0);
+  const name = String(props?.name ?? "").trim();
+  const tema = useTema();
   const [hover, setHover] = useState(false);
-  const gradId = `parcel-pin-${useId().replace(/:/g, "")}`;
-
-  const h = parcelDropletHeightPx(zoom);
-  const w = Math.round(h * 0.72);
+  const size = dropPx(level);
+  const single = level === "parcel" || count <= 1;
+  const label = single ? null : compactCount(count);
+  const full = `${count.toLocaleString("tr-TR")} arsa`;
+  const t = DROP_TOKENS[tema];
 
   return (
     <Marker
       longitude={lng}
       latitude={lat}
       anchor="bottom"
-      style={{
-        background: "transparent",
-        border: "none",
-        padding: 0,
-        boxShadow: "none",
-        outline: "none",
-      }}
+      style={{ background: "transparent", border: "none", padding: 0, boxShadow: "none", outline: "none", zIndex: hover ? 5 : undefined }}
       onClick={(e) => {
         e.originalEvent.stopPropagation();
         onMarkerClick?.({ properties: props, longitude: lng, latitude: lat });
       }}
     >
-      <div
-        role="presentation"
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        style={{
-          transform: hover ? "scale(1.08)" : "scale(1)",
-          transformOrigin: "center bottom",
-          display: "block",
-          width: w,
-          height: h,
-          background: "transparent",
-          boxShadow: hover ? PARCEL_SHADOW_HOVER : PARCEL_SHADOW_REST,
-          borderRadius: 0,
-          cursor: "pointer",
-          transition: "transform 0.2s ease, box-shadow 0.22s ease",
-          willChange: "transform",
-        }}
-        title={count > 0 ? String(count) : undefined}
-      >
-        <svg
-          width={w}
-          height={h}
-          viewBox="0 0 24 24"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          style={{ display: "block", verticalAlign: "top", overflow: "visible" }}
-          aria-hidden
-        >
-          <defs>
-            <radialGradient id={gradId} cx="36%" cy="38%" r="72%">
-              <stop offset="0%" stopColor="rgba(255,218,120,0.14)" />
-              <stop offset="45%" stopColor="rgba(10,14,22,0.97)" />
-              <stop offset="100%" stopColor="rgba(8,12,18,0.96)" />
-            </radialGradient>
-          </defs>
-          <path
-            d={PIN_DROPLET_PATH}
-            fill={`url(#${gradId})`}
-            stroke="rgba(255,215,0,0.95)"
-            strokeWidth={1.65}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            vectorEffect="non-scaling-stroke"
-          />
-          <ellipse cx="12" cy="9.5" rx="3.4" ry="2.6" fill="rgba(255,215,0,0.07)" />
-          <circle cx="12" cy="9.4" r="1.15" fill="rgba(255,215,0,0.18)" />
-        </svg>
-      </div>
-    </Marker>
-  );
-}
-
-function OrbMarker({ feature, level, zoom, onMarkerClick, offsetX = 0, offsetY = 0 }: OrbMarkerProps) {
-  const [lng, lat] = feature.geometry.coordinates;
-  const props = feature.properties;
-  const count = Number(props?.count ?? 0);
-  const regionLabel = level === "region" ? String(props?.name ?? "").trim() : "";
-
-  const size = orbPixelSize(level, zoom);
-  const [hover, setHover] = useState(false);
-
-  const isParcelDot = level === "parcel";
-
-  const fontSize = countFontSizePx(size, level);
-  const nameFont = Math.min(10, Math.max(7, Math.round(size * 0.2)));
-
-  if (isParcelDot) {
-    return <ParcelDropletMarker feature={feature} zoom={zoom} onMarkerClick={onMarkerClick} />;
-  }
-
-  return (
-    <Marker
-      longitude={lng}
-      latitude={lat}
-      anchor="center"
-      style={{
-        background: "transparent",
-        border: "none",
-        padding: 0,
-        boxShadow: "none",
-        outline: "none",
-      }}
-      onClick={(e) => {
-        e.originalEvent.stopPropagation();
-        onMarkerClick?.({ properties: props, longitude: lng, latitude: lat });
-      }}
-    >
-      <div
-        style={{
-          transform: `translate(${offsetX}px, ${offsetY}px)`,
-          transition: "transform 0.25s ease",
-        }}
-      >
-      <div
-        role="presentation"
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        style={{
-          transform: `translate(-50%, -50%) scale(${hover ? 1.08 : 1})`,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          width: "max-content",
-          maxWidth: Math.max(size + 48, 120),
-          background: "transparent",
-          boxShadow: "none",
-          cursor: "pointer",
-          transition: "transform 0.22s ease",
-        }}
-      >
-        <div
+      <div style={{ transform: `translate(${offsetX}px, ${offsetY}px)`, transition: "transform 0.25s ease", position: "relative" }}>
+        <button
+          type="button"
+          aria-label={name ? `${name}: ${full}` : full}
+          onMouseEnter={() => setHover(true)}
+          onMouseLeave={() => setHover(false)}
+          onFocus={() => setHover(true)}
+          onBlur={() => setHover(false)}
           style={{
-            width: size,
-            height: size,
-            borderRadius: "50%",
-            boxSizing: "border-box",
-            border: hover ? BORDER_HOVER : BORDER_REST,
-            background: INNER_BG,
-            backdropFilter: "blur(8px)",
-            WebkitBackdropFilter: "blur(8px)",
-            boxShadow: hover ? SHADOW_HOVER : SHADOW_REST,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            overflow: "hidden",
-            transition: "border 0.22s ease, box-shadow 0.22s ease",
+            width: 44,
+            minHeight: 44,
+            padding: 0,
+            border: "none",
+            background: "transparent",
+            display: "grid",
+            placeItems: "end center",
+            cursor: "pointer",
+            transform: hover ? "scale(1.06)" : "scale(1)",
+            transformOrigin: "center bottom",
+            transition: "transform 0.18s ease",
           }}
         >
-          <span
-            style={{
-              color: "#FFF1B8",
-              fontWeight: 700,
-              letterSpacing: "0.01em",
-              fontSize,
-              lineHeight: 1,
-              fontFamily: 'system-ui, "Segoe UI", sans-serif',
-              textShadow: "0 0 8px rgba(255,215,0,0.18)",
-              pointerEvents: "none",
-              maxWidth: "88%",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {count}
-          </span>
-        </div>
-
-        {level === "region" && regionLabel ? (
+          <TerronDrop label={label} tema={tema} size={size} selected={hover} />
+        </button>
+        {hover && (
           <div
+            role="tooltip"
             style={{
-              marginTop: 4,
-              maxWidth: Math.min(140, size * 2.4),
-              padding: 0,
-              background: "transparent",
-              color: "rgba(255,241,184,0.82)",
-              fontSize: nameFont,
-              fontWeight: 600,
-              letterSpacing: "0.02em",
-              lineHeight: 1.15,
-              textAlign: "center",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
+              position: "absolute",
+              left: "50%",
+              bottom: "100%",
+              transform: "translate(-50%, -6px)",
               whiteSpace: "nowrap",
+              padding: "6px 10px",
+              borderRadius: 10,
+              background: t.fill,
+              color: t.text,
+              border: `1px solid ${t.stroke}`,
+              fontSize: 12,
+              fontWeight: 600,
               pointerEvents: "none",
-              textShadow: "0 0 6px rgba(255,215,0,0.12)",
+              boxShadow: `0 4px 12px ${t.shadow}`,
             }}
           >
-            {regionLabel}
+            {name ? <b>{name}</b> : null}
+            {name ? " · " : ""}
+            {full}
           </div>
-        ) : null}
-      </div>
+        )}
       </div>
     </Marker>
   );
@@ -421,7 +319,26 @@ function OrbMarker({ feature, level, zoom, onMarkerClick, offsetX = 0, offsetY =
  */
 export function MapBubbleLayer({ data, level, onMarkerClick }: MapBubbleLayerProps) {
   const z = useMapZoom();
-  const features = (data.features ?? []) as Feature<Point, CountPointProps>[];
+  const maps = useMap();
+  const raw = (data.features ?? []) as Feature<Point, CountPointProps>[];
+  // Rev.03/02: dünya ölçeğinde ülke kümesi — iç içe sayı kümeleri gösterilmez; tek "Türkiye" damlası (aynı tekil ilanların toplamı).
+  const countryMode = level === "region" && z < 3.8 && raw.length > 1;
+  const features = useMemo<Feature<Point, CountPointProps>[]>(() => {
+    if (!countryMode) return raw;
+    const total = raw.reduce((s, f) => s + Number(f.properties?.count ?? 0), 0);
+    const base = raw[0]!.properties;
+    return [
+      {
+        type: "Feature",
+        id: "country-tr",
+        geometry: { type: "Point", coordinates: [35.2, 39.0] },
+        properties: { ...base, id: "country-tr", name: "Türkiye", count: total } as CountPointProps,
+      },
+    ];
+  }, [countryMode, raw]);
+  const onClick: MapBubbleLayerProps["onMarkerClick"] = countryMode
+    ? () => maps.current?.flyTo({ center: [35.2, 39.0], zoom: 5.2, duration: 1400, essential: true })
+    : onMarkerClick;
   const declutterOffsets = useDeclutterOffsets(features, level, z);
 
   /** Baloncuk üstündeki sayı: GeoJSON `properties.count` (kaynak: `buildHierarchyIndex` + `buildVisibleCountGeoFromHierarchy`). */
@@ -459,7 +376,7 @@ export function MapBubbleLayer({ data, level, onMarkerClick }: MapBubbleLayerPro
             feature={feat}
             level={level}
             zoom={z}
-            onMarkerClick={onMarkerClick}
+            onMarkerClick={onClick}
             offsetX={offset?.dx}
             offsetY={offset?.dy}
           />

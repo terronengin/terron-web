@@ -289,7 +289,7 @@ export default function PortfolioPage() {
   return (
     <AppShell>
       <Page max={1080}>
-        <PageTitle title="Portföy" subtitle="Sahip olduğunuz m²’ler ve güncel değerleri" />
+        <PageTitle title="Portföy" subtitle="Kayıtlı m² paylarınız ve Terron fiyatına göre tahmini değerleri. Payın hukuki niteliği ilan belgelerine bağlıdır." />
 
         {!signedIn && !loading ? (
           <Card>
@@ -322,8 +322,8 @@ export default function PortfolioPage() {
                   </div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 18 }}>
                     <Stat label="Yatırılan" value={`₺${fmtTRY(totals.invested)}`} />
-                    <Stat label="Şimdi satarsanız eline geçen" value={`₺${fmtTRY(totals.net)}`} />
-                    <Stat label="Gerçekleşmemiş kâr/zarar" hint="Şimdi satılsa, %1 satış ücreti sonrası − ödenen" value={`${totals.pnl >= 0 ? "+" : "−"}₺${fmtTRY(Math.abs(totals.pnl))}`} tone={totals.pnl >= 0 ? "up" : "down"} />
+                    <Stat label="Tahmini net satış değeri" hint="Alıcı bulunursa, %1 satış ücreti sonrası" value={`₺${fmtTRY(totals.net)}`} />
+                    <Stat label="Gerçekleşmemiş kâr/zarar" hint="Tahmini net satış değeri − ödenen (alıcı bulunursa)" value={`${totals.pnl >= 0 ? "+" : "−"}₺${fmtTRY(Math.abs(totals.pnl))}`} tone={totals.pnl >= 0 ? "up" : "down"} />
                     <Stat label="Gerçekleşen kâr/zarar" hint="Satılanlar: hesaba geçen − ödenen" value={`${totals.realized >= 0 ? "+" : "−"}₺${fmtTRY(Math.abs(totals.realized))}`} tone={totals.realized >= 0 ? "up" : "down"} />
                     <Stat label="Kullanılabilir bakiye" value={balance == null ? "—" : `₺${fmtTRY(balance)}`} />
                   </div>
@@ -473,7 +473,7 @@ export default function PortfolioPage() {
                           </div>
                           <Divider style={{ margin: "14px 0 8px" }} />
                           <Row label="Ödenen" value={`₺${fmtTRY(r.totalPaid)}`} />
-                          <Row label="Satarsanız eline geçen" value={r.sellNetTry != null ? `₺${fmtTRY(r.sellNetTry)}` : "—"} />
+                          <Row label="Tahmini net satış değeri (alıcı bulunursa)" value={r.sellNetTry != null ? `₺${fmtTRY(r.sellNetTry)}` : "—"} />
                           <Button variant="secondary" full style={{ marginTop: 10, height: 42 }} onClick={() => setSellAsk(r)}>
                             Sat
                           </Button>
@@ -653,12 +653,12 @@ function Stat({ label, value, tone, hint }: { label: string; value: string; tone
 function EmptyState() {
   const steps = [
     { n: "1", t: "Arsa seçin", d: "Haritada veya Market’te incelenmiş arsalara bakın." },
-    { n: "2", t: "m² alın", d: "1 m²’den başlayarak istediğiniz kadar alın; ücret baştan belli." },
+    { n: "2", t: "Demoda deneyin", d: "Gerçek parayla alım şu an kapalı. Ücretsiz demoda sanal 100.000 ₺ ile alıp satmayı deneyin." },
     { n: "3", t: "Değerini izleyin", d: "Payınızın değeri artabilir veya düşebilir; satış, alıcı bulunmasına bağlıdır." },
   ];
   return (
     <Card padding={24}>
-      <div style={{ fontSize: 17, fontWeight: 700 }}>Henüz m²’niz yok</div>
+      <div style={{ fontSize: 17, fontWeight: 700 }}>Henüz gerçek payınız yok</div>
       <div style={{ fontSize: 13.5, color: "var(--t-text-2)", marginTop: 4 }}>Üç adımda başlayın:</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12, marginTop: 16 }}>
         {steps.map((s) => (
@@ -684,8 +684,11 @@ function EmptyState() {
         ))}
       </div>
       <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap" }}>
+        <Link href="/demo" style={{ textDecoration: "none" }}>
+          <Button>Ücretsiz demoyu dene</Button>
+        </Link>
         <Link href="/market" style={{ textDecoration: "none" }}>
-          <Button>Market’e git</Button>
+          <Button variant="secondary">Market’i incele</Button>
         </Link>
         <Link href="/dashboard" style={{ textDecoration: "none" }}>
           <Button variant="secondary">Haritada keşfet</Button>

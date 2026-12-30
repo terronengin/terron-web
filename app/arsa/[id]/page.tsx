@@ -12,6 +12,7 @@ import { getCachedProperties } from "@/lib/propertiesCache";
 import { supabase } from "@/lib/supabaseClient";
 import type { PropertyRow } from "@/lib/terron/propertyRow";
 import { availableM2, enrich, priceCurve, soldRatio } from "@/lib/ui/marketData";
+import { displayTitle, placeLabel } from "@/lib/ui/placeName";
 import { AppShell } from "../../components/AppShell";
 import { PropertyDetail } from "../../components/market/PropertyDetail";
 import { LandThumb } from "../../components/ui/brand";
@@ -51,7 +52,7 @@ const RANGES: [string, number][] = [
 const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }) : "—");
 const num = (n: number) => n.toLocaleString("tr-TR", { maximumFractionDigits: 0 });
 
-function Fact({ k, v, src }: { k: string; v: React.ReactNode; src?: string }) {
+function Fact({ k, v, src, guven, tarih }: { k: string; v: React.ReactNode; src?: string; guven?: "düşük" | "orta" | "yüksek" | "yok"; tarih?: string }) {
   return (
     <div style={{ display: "grid", gap: 2, padding: "10px 0", borderBottom: "1px solid var(--t-line)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
@@ -60,7 +61,13 @@ function Fact({ k, v, src }: { k: string; v: React.ReactNode; src?: string }) {
           {v}
         </span>
       </div>
-      {src ? <span style={{ fontSize: 11, color: "var(--t-text-3)" }}>Kaynak: {src}</span> : null}
+      {src || guven ? (
+        <span style={{ fontSize: 11, color: "var(--t-text-3)" }}>
+          {src ? `Kaynak: ${src}` : ""}
+          {guven ? ` · Güven: ${guven}` : ""}
+          {tarih ? ` · Tarih: ${tarih}` : ""}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -146,7 +153,7 @@ export default function ArsaTerminali() {
         >
           ← Geri
         </button>
-        <span style={{ fontSize: 12.5, color: "var(--t-text-3)" }}>{[p.city, p.district, p.neighborhood].filter(Boolean).join(" › ")}</span>
+        <span style={{ fontSize: 12.5, color: "var(--t-text-3)" }}>{placeLabel(p, true).split(" / ").join(" › ")}</span>
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {simulated ? (
@@ -159,7 +166,7 @@ export default function ArsaTerminali() {
         <Badge>{adaParsel}</Badge>
       </div>
       <h1 className="t-display" style={{ margin: 0, fontSize: "clamp(26px, 4vw, 38px)", fontWeight: 500, letterSpacing: -0.6, lineHeight: 1.1 }}>
-        {p.title}
+        {displayTitle(p)}
       </h1>
       <div style={{ display: "flex", gap: 22, flexWrap: "wrap", alignItems: "baseline" }}>
         <div>
@@ -185,11 +192,15 @@ export default function ArsaTerminali() {
         Uydu: © Mapbox © Maxar (dönemsel mozaik). Nokta ilanın kayıtlı konumudur; <b>doğrulanmış parsel sınırı yok</b>.
       </div>
       <Card padding="4px 16px">
-        <Fact k="Konum" v={[p.neighborhood, p.district, p.city].filter(Boolean).join(", ")} src="ilan sahibi beyanı" />
-        <Fact k="Ada / parsel" v={p.ada_no || p.parcel_no ? `${p.ada_no || "—"} / ${p.parcel_no || "—"}` : "veri yok"} src="ilan sahibi beyanı" />
-        <Fact k="Arazi türü" v={p.land_type || "veri yok"} />
-        <Fact k="İmar durumu" v={p.zoning_status || "veri yok"} src="ilan sahibi beyanı (resmî plan sorgusu yapılmadı)" />
-        <Fact k="Son güncelleme" v={fmtDate(p.updated_at)} />
+        <Fact k="Konum" v={placeLabel(p, true)} src={simulated ? "örnek veri" : "ilan sahibi beyanı"} guven={simulated ? "yok" : "düşük"} tarih={fmtDate(p.updated_at)} />
+        <Fact k="Ada / parsel" v={p.ada_no || p.parcel_no ? `${p.ada_no || "—"} / ${p.parcel_no || "—"}` : "henüz yok"} src="ilan sahibi beyanı — TKGM sorgusu yok" guven={p.ada_no || p.parcel_no ? "düşük" : "yok"} />
+        <Fact k="Arazi türü" v={p.land_type || "henüz yok"} src={simulated ? "örnek veri" : "ilan sahibi beyanı"} guven={simulated ? "yok" : "düşük"} />
+        <Fact k="İmar durumu" v={p.zoning_status || "henüz yok"} src="ilan sahibi beyanı — e-Plan sorgusu yok" guven={simulated ? "yok" : "düşük"} />
+        <Fact k="Son güncelleme" v={fmtDate(p.updated_at)} src="Terron kaydı" />
+        <div style={{ fontSize: 11, color: "var(--t-text-3)", padding: "10px 0", lineHeight: 1.5 }}>
+          Güven: <b>yok</b> = örnek veri · <b>düşük</b> = beyan, doğrulanmadı · <b>orta</b> = belge incelendi · <b>yüksek</b> = resmî kaynakla eşleşti.
+          Resmî kaynak verileri (TKGM, e-Plan, değerleme) kullanım izni alınmadan gösterilmez.
+        </div>
       </Card>
     </div>
   );
@@ -251,6 +262,10 @@ export default function ArsaTerminali() {
             <div style={{ fontSize: 12.5, color: "var(--t-text-3)", margin: "2px 0 10px", lineHeight: 1.5 }}>
               Bu bir geçmiş değil, Terron&apos;un fiyat formülüdür: arsa doldukça m² fiyatının ne olacağını gösterir. Arsa hiç dolmayabilir.
             </div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--t-text-3)", marginBottom: 4 }}>
+              <span>y: m² fiyatı (₺/m²)</span>
+              <span>x: arsanın doluluğu (%)</span>
+            </div>
             <AreaChart
               values={curve.map((c) => c.price)}
               labels={curve.map((c) => `%${Math.round(c.fill * 100)} dolu`)}
@@ -260,6 +275,27 @@ export default function ArsaTerminali() {
               markerLabel="şu an"
               color="var(--t-accent)"
             />
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--t-text-3)", marginTop: 4 }}>
+              <span>%0</span>
+              <span>%50</span>
+              <span>%100 dolu</span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, marginTop: 10 }}>
+              {[
+                ["Başlangıç · %0", curve[0]?.price],
+                [`Şimdi · %${(fill * 100).toFixed(1).replace(".", ",")}`, e.price],
+                ["Son · %100", curve[curve.length - 1]?.price],
+              ].map(([l, v]) => (
+                <div key={String(l)} style={{ borderRadius: 12, background: "var(--t-surface-2)", border: "1px solid var(--t-line)", padding: "8px 10px" }}>
+                  <div style={{ fontSize: 11, color: "var(--t-text-3)" }}>{l}</div>
+                  <div className="t-num" style={{ fontWeight: 650, fontSize: 14 }}>₺{fmtTRY(Number(v ?? 0))}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{ fontSize: 11.5, color: "var(--t-text-3)", marginTop: 10, lineHeight: 1.55 }}>
+              <b>Yöntem:</b> ilan m² fiyatı × doluluğa bağlı katsayı (sunucudaki fiyat formülü). Bu bir <b>tahmin kuralıdır</b>; piyasa fiyatı,
+              ekspertiz veya değerleme değildir. <b>Güncelleme:</b> {fmtDate(p.updated_at)} (ilan kaydı).
+            </div>
           </Card>
         </div>
       )}

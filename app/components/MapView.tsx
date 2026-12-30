@@ -50,6 +50,16 @@ import { buildParcelHitAreaGeo, buildParcelShapesGeo } from "./map/parcelShape";
 import { ParcelPriceMarkers } from "./map/ParcelPriceMarkers";
 import { useMapCamera } from "./map/useMapCamera";
 import { useMapHierarchy } from "./map/useMapHierarchy";
+import { FlatTurkeyMap } from "./map/FlatTurkeyMap";
+
+function hasWebGL() {
+  try {
+    const c = document.createElement("canvas");
+    return Boolean(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
 
 export default function MapView(props: MapViewProps) {
   const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN as string | undefined;
@@ -195,17 +205,12 @@ export default function MapView(props: MapViewProps) {
      dönüşü de o an başlat. Ağ yavaşsa 6 sn sonra yine de aç. */
   const [mapReady, setMapReady] = useState(false);
   /* Rev.02/02: harita açılamazsa siyah ekran yerine sebebi söyle, tekrar dene / liste seçeneği ver. */
-  const [mapFail, setMapFail] = useState<null | "webgl" | "load" | "token">(null);
+  const [mapFail, setMapFail] = useState<null | "webgl" | "load" | "token" | "lite">(null);
   const [mapAttempt, setMapAttempt] = useState(0);
   const loadedRef = useRef(false);
   useEffect(() => {
-    try {
-      const c = document.createElement("canvas");
-      const gl = c.getContext("webgl2") || c.getContext("webgl");
-      if (!gl) setMapFail("webgl");
-    } catch {
-      setMapFail("webgl");
-    }
+    if (!hasWebGL()) setMapFail("webgl");
+    else if (new URLSearchParams(window.location.search).get("harita") === "2b") setMapFail("lite");
   }, []);
   // Harita stili 15 sn içinde yüklenmezse (ağ, anahtar, sağlayıcı sorunu) hata ekranı göster.
   useEffect(() => {
@@ -225,6 +230,16 @@ export default function MapView(props: MapViewProps) {
     else if (!loadedRef.current) setMapFail((f) => f ?? "load");
   }
   function retryMap() {
+    if (mapFail === "lite") {
+      const u = new URL(window.location.href);
+      u.searchParams.delete("harita");
+      window.history.replaceState(null, "", u.toString());
+    }
+    // Rev.03/03: 3B uygun olunca yeniden dene; WebGL hâlâ yoksa 2B harita kalır.
+    if (!hasWebGL()) {
+      setMapFail("webgl");
+      return;
+    }
     setMapFail(null);
     setMapReady(false);
     setMapAttempt((n) => n + 1);
@@ -955,7 +970,7 @@ export default function MapView(props: MapViewProps) {
   const lineOut = useMemo(() => lineOutPaint(selectedPolyId), [selectedPolyId]);
 
   const failReason = !MAPBOX_TOKEN ? "token" : mapFail;
-  if (failReason === "webgl" || failReason === "token") {
+  if (failReason === "webgl" || failReason === "token" || failReason === "lite") {
     return <MapFallback reason={failReason} onRetry={retryMap} />;
   }
 
@@ -1116,10 +1131,14 @@ export default function MapView(props: MapViewProps) {
   );
 }
 
-const FAIL_TEXT: Record<"webgl" | "load" | "token", { title: string; body: string }> = {
+const FAIL_TEXT: Record<"webgl" | "load" | "token" | "lite", { title: string; body: string }> = {
+  lite: {
+    title: "Hafif harita",
+    body: "Daha az veri ve pil kullanan 2B görünüm seçildi. İl damlasına dokunarak arsaları listeleyebilirsiniz.",
+  },
   webgl: {
     title: "Bu cihazda harita açılamıyor",
-    body: "Tarayıcınız 3B harita (WebGL) desteklemiyor ya da kapalı. Arsaları liste görünümünde inceleyebilirsiniz.",
+    body: "Tarayıcınız 3B harita (WebGL) desteklemiyor ya da kapalı. Aşağıdaki 2B haritadan ile göre arayabilir ya da liste görünümüne geçebilirsiniz.",
   },
   load: {
     title: "Harita yüklenemedi",
@@ -1131,54 +1150,12 @@ const FAIL_TEXT: Record<"webgl" | "load" | "token", { title: string; body: strin
   },
 };
 
-function MapFallback({ reason, onRetry, overlay }: { reason: "webgl" | "load" | "token"; onRetry: () => void; overlay?: boolean }) {
+function MapFallback({ reason, onRetry, overlay }: { reason: "webgl" | "load" | "token" | "lite"; onRetry: () => void; overlay?: boolean }) {
+  // Rev.03/03: hata ekranı yerine hafif 2B Türkiye haritası + bölge damlaları; 3B'yi tekrar deneme düğmesi.
   const t = FAIL_TEXT[reason];
   return (
-    <div
-      role="alert"
-      style={{
-        position: "absolute",
-        inset: 0,
-        zIndex: overlay ? 6 : 1,
-        display: "grid",
-        placeItems: "center",
-        padding: 20,
-        background: "radial-gradient(circle at 50% 40%, #15140f 0%, #070707 75%)",
-      }}
-    >
-      <div
-        style={{
-          maxWidth: 380,
-          textAlign: "center",
-          display: "grid",
-          gap: 12,
-          padding: "22px 22px 20px",
-          borderRadius: 18,
-          border: "1px solid rgba(233,204,133,0.22)",
-          background: "rgba(20,19,15,0.92)",
-          color: "#efe9dc",
-        }}
-      >
-        <div style={{ fontSize: 17, fontWeight: 650 }}>{t.title}</div>
-        <div style={{ fontSize: 13.5, lineHeight: 1.5, color: "rgba(239,233,220,0.72)" }}>{t.body}</div>
-        <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 4, flexWrap: "wrap" }}>
-          {reason !== "webgl" && (
-            <button
-              type="button"
-              onClick={onRetry}
-              style={{ padding: "10px 18px", borderRadius: 999, border: "none", background: "#d9b868", color: "#14110a", fontWeight: 650, cursor: "pointer" }}
-            >
-              Tekrar dene
-            </button>
-          )}
-          <a
-            href="/market"
-            style={{ padding: "10px 18px", borderRadius: 999, border: "1px solid rgba(233,204,133,0.4)", color: "#efe9dc", textDecoration: "none", fontWeight: 600 }}
-          >
-            Liste görünümü
-          </a>
-        </div>
-      </div>
+    <div style={{ position: "absolute", inset: 0, zIndex: overlay ? 6 : 1 }}>
+      <FlatTurkeyMap title={t.title} body={t.body} onRetry={reason === "token" ? undefined : onRetry} retryLabel={reason === "lite" ? "3B haritaya geç" : undefined} />
     </div>
   );
 }

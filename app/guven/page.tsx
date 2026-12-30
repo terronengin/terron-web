@@ -158,7 +158,7 @@ export default function GuvenPage() {
 
         <H id="demo">Demo ve gerçek işlem</H>
         <Box>
-          <Row k="Ücretsiz demo" v="Sanal 100.000 ₺; gerçek ilan fiyatlarıyla sanal alım-satım; satışlar senaryoya göre (fiyat oynar, alıcı bulunamayabilir)" />
+          <Row k="Ücretsiz demo" v="Sanal 100.000 ₺; ekrandaki Terron fiyatlarıyla (çoğu SİMÜLASYON ilanı) sanal alım-satım; satışlar senaryoya göre (fiyat oynar, alıcı bulunamayabilir)" />
           <Row k="Demo parası" v="Çekilemez, gerçek hesaba aktarılamaz; ayrı kayıt defterinde tutulur" />
           <Row k="Gerçek parayla alım" v="Şu an kapalı" />
           <Row k="Demoyu dene" v={<Link href="/demo" style={{ color: "var(--t-accent)", fontWeight: 650 }}>Ücretsiz demoya git →</Link>} />

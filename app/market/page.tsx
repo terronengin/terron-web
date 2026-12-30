@@ -5,6 +5,7 @@ import { getCachedProperties } from "@/lib/propertiesCache";
 import { supabase } from "@/lib/supabaseClient";
 import type { PropertyRow } from "@/lib/terron/propertyRow";
 import { availableM2, cityDemandMap, enrich, type Enriched } from "@/lib/ui/marketData";
+import { displayTitle, placeLabel } from "@/lib/ui/placeName";
 import { AppShell } from "../components/AppShell";
 import { PropertyDetail } from "../components/market/PropertyDetail";
 import { LandThumb } from "../components/ui/brand";
@@ -60,6 +61,7 @@ export default function MarketPage() {
   const toggleFav = (id: string) =>
     setFavs((f) => {
       const n = f.includes(id) ? f.filter((x) => x !== id) : [...f, id];
+      setLive(f.includes(id) ? "Favorilerden çıkarıldı." : "Favorilere eklendi (bu cihazda saklanır).");
       try {
         localStorage.setItem(FAV_KEY, JSON.stringify(n));
       } catch {
@@ -68,7 +70,20 @@ export default function MarketPage() {
       return n;
     });
   useEffect(() => setShown(PAGE_SIZE), [q, city, sort, onlyFav]);
-  const toggleCmp = (id: string) => setCmp((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length >= MAX_CMP ? c : [...c, id]));
+  const [live, setLive] = useState("");
+  const toggleCmp = (id: string) =>
+    setCmp((c) => {
+      if (c.includes(id)) {
+        setLive("Karşılaştırmadan çıkarıldı.");
+        return c.filter((x) => x !== id);
+      }
+      if (c.length >= MAX_CMP) {
+        setLive(`En fazla ${MAX_CMP} arsa karşılaştırılabilir.`);
+        return c;
+      }
+      setLive(`Karşılaştırmaya eklendi (${c.length + 1}/${MAX_CMP}).`);
+      return [...c, id];
+    });
 
   useEffect(() => {
     let off = false;
@@ -76,6 +91,9 @@ export default function MarketPage() {
       .then((rows) => !off && setItems(rows))
       .finally(() => !off && setLoading(false));
     supabase.auth.getUser().then(({ data }) => !off && setUserId(data.user?.id ?? null));
+    // Rev.03/03: 2B haritadaki il damlasından gelinirse (/market?il=Hatay) o il seçili açılır.
+    const il = new URLSearchParams(window.location.search).get("il");
+    if (il) setCity(il);
     return () => {
       off = true;
     };
@@ -117,7 +135,12 @@ export default function MarketPage() {
 
   // Fiyat geçmişi tablosu yok: özet, ilanların kayıtlı 30 günlük bölge eğiliminin ortalamasıdır (uydurma seri değil).
   const index30 = enriched.length ? enriched.reduce((s, e) => s + e.change30, 0) / enriched.length : 0;
-  const totalSoldM2 = enriched.reduce((s, e) => s + Number(e.p.sold_m2 ?? 0), 0);
+  // Rev.03/04: gerçek ve SİMÜLASYON sayaçları ayrı; örnek ilanların "satılan m²"si gerçek satış değildir.
+  const realCount = enriched.filter((e) => e.p.is_real === true).length;
+  const simCount = enriched.length - realCount;
+  const realSoldM2 = enriched.reduce((s, e) => s + (e.p.is_real === true ? Number(e.p.sold_m2 ?? 0) : 0), 0);
+  const simSoldM2 = enriched.reduce((s, e) => s + (e.p.is_real === true ? 0 : Number(e.p.sold_m2 ?? 0)), 0);
+  const nf = new Intl.NumberFormat("tr-TR");
   const avgPrice = enriched.length ? enriched.reduce((s, e) => s + e.price, 0) / enriched.length : 0;
   const topCity = useMemo(() => {
     let best: [string, number] | null = null;
@@ -143,7 +166,7 @@ export default function MarketPage() {
       <Page max={1240}>
         <PageTitle
           title="Market"
-          subtitle={loading ? "Arsalar yükleniyor…" : `${items.length} arsa · ${cities.length} il · ortalama ₺${fmtTRY(avgPrice)}/m² · toplam ${new Intl.NumberFormat("tr-TR").format(Math.round(totalSoldM2))} m² satıldı`}
+          subtitle={loading ? "Arsalar yükleniyor…" : `Gerçek: ${nf.format(realCount)} ilan · ${nf.format(Math.round(realSoldM2))} m² satıldı  |  SİMÜLASYON: ${nf.format(simCount)} örnek ilan · ${nf.format(Math.round(simSoldM2))} m² (örnek veri, gerçek satış değil) · ${cities.length} il · ort. ₺${fmtTRY(avgPrice)}/m²`}
           right={
             <div
               style={{
@@ -287,14 +310,13 @@ export default function MarketPage() {
                       </span>
                       <span style={{ minWidth: 0 }}>
                         <span style={{ display: "block", fontSize: 15, fontWeight: 650, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {e.p.title}
+                          {displayTitle(e.p)}
                         </span>
                         <span style={{ display: "block", fontSize: 12, color: "var(--t-text-3)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                           {e.p.is_real !== true ? (
                             <span style={{ color: "var(--t-down)", fontWeight: 700, letterSpacing: 0.3, marginRight: 6 }}>SİMÜLASYON</span>
                           ) : null}
-                          {e.p.city}
-                          {e.p.district ? ` · ${e.p.district}` : ""}
+                          {placeLabel(e.p)}
                         </span>
                       </span>
                     </span>
@@ -313,13 +335,13 @@ export default function MarketPage() {
                       <Delta value={e.change30} size={12} />
                     </span>
                   </button>
-                  <span style={{ display: "grid", alignContent: "center", gap: 4, padding: "0 10px 0 6px" }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 0, padding: "0 6px 0 0" }}>
                     <button
                       type="button"
                       aria-label={fav ? "Favorilerden çıkar" : "Favorilere ekle"}
                       aria-pressed={fav}
                       onClick={() => toggleFav(e.p.id)}
-                      style={{ width: 30, height: 28, borderRadius: 8, border: "1px solid var(--t-line-2)", background: "transparent", color: fav ? "var(--t-accent)" : "var(--t-text-3)", cursor: "pointer", fontSize: 15 }}
+                      style={{ width: 44, height: 44, borderRadius: 10, border: "none", background: "transparent", color: fav ? "var(--t-accent)" : "var(--t-text-3)", cursor: "pointer", fontSize: 18 }}
                     >
                       {fav ? "★" : "☆"}
                     </button>
@@ -330,7 +352,7 @@ export default function MarketPage() {
                       title={!inCmp && cmp.length >= MAX_CMP ? `En fazla ${MAX_CMP} arsa karşılaştırılabilir` : "Karşılaştır"}
                       disabled={!inCmp && cmp.length >= MAX_CMP}
                       onClick={() => toggleCmp(e.p.id)}
-                      style={{ width: 30, height: 28, borderRadius: 8, border: `1px solid ${inCmp ? "var(--t-accent)" : "var(--t-line-2)"}`, background: inCmp ? "var(--t-accent-soft)" : "transparent", color: inCmp ? "var(--t-accent)" : "var(--t-text-3)", cursor: "pointer", fontSize: 13, fontWeight: 700 }}
+                      style={{ width: 44, height: 44, borderRadius: 10, border: `1px solid ${inCmp ? "var(--t-accent)" : "transparent"}`, background: inCmp ? "var(--t-accent-soft)" : "transparent", color: inCmp ? "var(--t-accent)" : "var(--t-text-3)", cursor: "pointer", fontSize: 13, fontWeight: 700 }}
                     >
                       ⇄
                     </button>
@@ -375,6 +397,9 @@ export default function MarketPage() {
         </div>
       </Page>
 
+      <div role="status" aria-live="polite" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
+        {live}
+      </div>
       {cmp.length > 0 && !cmpOpen && (
         <div
           style={{
@@ -447,7 +472,7 @@ function CompareDialog({ rows, onRemove, onClose }: { rows: Enriched[]; onRemove
   const budget = 100000;
   const facts: { k: string; src: string; v: (e: Enriched) => React.ReactNode }[] = [
     { k: "Veri türü", src: "", v: (e) => (e.p.is_real === true ? (e.p.is_verified ? "Gerçek · belgeler incelendi" : "Gerçek · inceleme bekliyor") : <b style={{ color: "var(--t-down)" }}>SİMÜLASYON</b>) },
-    { k: "Konum", src: "ilan sahibi beyanı", v: (e) => [e.p.neighborhood, e.p.district, e.p.city].filter(Boolean).join(", ") },
+    { k: "Konum", src: "ilan sahibi beyanı", v: (e) => placeLabel(e.p, true) },
     { k: "m² fiyatı", src: "Terron formülü", v: (e) => `₺${fmtTRY(e.price)}` },
     { k: "Toplam alan", src: "ilan", v: (e) => `${n(Number(e.p.total_area_m2 ?? 0))} m²` },
     { k: "Kalan alan", src: "ilan kaydı", v: (e) => `${n(availableM2(e.p))} m²` },
@@ -482,7 +507,7 @@ function CompareDialog({ rows, onRemove, onClose }: { rows: Enriched[]; onRemove
                 {rows.map((e) => (
                   <th key={e.p.id} style={{ textAlign: "left", verticalAlign: "top", padding: "0 10px 12px" }}>
                     <LandThumb lat={e.p.latitude} lng={e.p.longitude} width={300} height={150} zoom={14.6} radius={10} />
-                    <div style={{ fontWeight: 650, marginTop: 8, lineHeight: 1.3 }}>{e.p.title}</div>
+                    <div style={{ fontWeight: 650, marginTop: 8, lineHeight: 1.3 }}>{displayTitle(e.p)}</div>
                     <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
                       <a href={`/arsa/${e.p.id}`} style={{ fontSize: 12, color: "var(--t-accent)", fontWeight: 600 }}>
                         Terminal →

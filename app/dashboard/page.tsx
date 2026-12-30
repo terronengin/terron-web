@@ -1480,24 +1480,7 @@ function DashboardPageInner() {
           </select>
         </div>
 
-        <div style={{ marginTop: 14 }}>
-          <div style={labelStyle}>Risk</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
-            <button onClick={() => setRiskBand(riskBand === "low" ? "" : "low")} style={chip(riskBand === "low")}>
-              Düşük
-            </button>
-            <button onClick={() => setRiskBand(riskBand === "mid" ? "" : "mid")} style={chip(riskBand === "mid")}>
-              Orta
-            </button>
-            <button
-              onClick={() => setRiskBand(riskBand === "high" ? "" : "high")}
-              style={chip(riskBand === "high")}
-            >
-              Yüksek
-            </button>
-          </div>
-        </div>
-
+        {/* Rev.03/04: risk puanı belgeli bir dayanağa sahip değil; risk filtresi kaldırıldı. */}
         <div style={{ marginTop: 14 }}>
           <div style={labelStyle}>Trend (Son 30 gün)</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>

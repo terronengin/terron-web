@@ -23,7 +23,7 @@ import {
   type DemoPosition,
 } from "@/lib/demo";
 import { AppShell } from "../components/AppShell";
-import { Button, Card, fmtTRY, Page, PageTitle } from "../components/ui/kit";
+import { Button, Card, fmtTRY, Page, PageTitle, Skeleton } from "../components/ui/kit";
 
 const KIND_TEXT: Record<DemoLedgerRow["kind"], string> = {
   start: "Demo başlatıldı",
@@ -52,6 +52,8 @@ export default function DemoPage() {
   const [positions, setPositions] = useState<DemoPosition[]>([]);
   const [ledger, setLedger] = useState<DemoLedgerRow[]>([]);
   const [props, setProps] = useState<Map<string, { p: PropertyRow; price: number }>>(new Map());
+  const [propsReady, setPropsReady] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [sellQty, setSellQty] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,6 +64,7 @@ export default function DemoPage() {
       const m = new Map<string, { p: PropertyRow; price: number }>();
       for (const e of enrich(items)) m.set(String(e.p.id), { p: e.p, price: e.price });
       setProps(m);
+      setPropsReady(true);
     });
   }, []);
 
@@ -71,6 +74,7 @@ export default function DemoPage() {
     setStart(Number(s.baslangic));
     setPositions(await demoPositions());
     setLedger(await demoLedger(30));
+    setLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -93,6 +97,8 @@ export default function DemoPage() {
   const totalValue = rows.reduce((s, r) => s + (r.value ?? 0), 0);
   const totalCost = rows.reduce((s, r) => s + r.x.total_paid, 0);
   const equity = (balance ?? 0) + totalValue;
+  // Rev.03/05: veriler gelmeden toplam hesaplanırsa "−₺100.000" gibi sahte değer görünür; o anda iskelet gösterilir.
+  const ready = loaded && balance != null && (positions.length === 0 || propsReady);
 
   async function sell(pos: DemoPosition) {
     const q = Math.floor(Number(sellQty[pos.id] ?? pos.m2) || 0);
@@ -135,7 +141,7 @@ export default function DemoPage() {
       <Page max={980}>
         <PageTitle
           title="Ücretsiz demo"
-          subtitle="Sanal parayla gerçek ilanları alıp satmayı deneyin. Gerçek para değildir; çekilemez ve gerçek hesaba aktarılamaz."
+          subtitle="Sanal parayla Terron ilanlarını alıp satmayı deneyin; ilanların çoğu SİMÜLASYON (örnek) ilanıdır. Sanal para gerçek para değildir; çekilemez ve gerçek hesaba aktarılamaz."
         />
 
         {signedIn === false && (
@@ -163,7 +169,7 @@ export default function DemoPage() {
               <div style={{ fontWeight: 700, fontSize: 16 }}>Demoyu başlatın</div>
               <ul style={{ margin: 0, paddingLeft: 18, color: "var(--t-text-2)", lineHeight: 1.6, fontSize: 14 }}>
                 <li>₺{fmtTRY(start)} sanal bakiye ile başlarsınız.</li>
-                <li>Gerçek ilanları, gerçek ilan fiyatından sanal olarak alırsınız. Ücretler: alımda %0,5, satışta %1.</li>
+                <li>İlanları ekrandaki Terron m² fiyatından sanal olarak alırsınız; ilanların çoğu SİMÜLASYON (örnek) ilanıdır. Ücretler: alımda %0,5, satışta %1.</li>
                 <li>Satışlar bir senaryoya göre gerçekleşir: fiyat oynayabilir, alıcı bulunamayabilir ya da satış kısmen gerçekleşebilir. Zarar da edebilirsiniz.</li>
                 <li>Demo süresince üst çubukta “DEMO • Gerçek para değil” yazar. İstediğiniz an gerçek moda dönebilirsiniz.</li>
               </ul>
@@ -179,18 +185,32 @@ export default function DemoPage() {
             <Card>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14 }}>
                 <div style={box}>
-                  <span style={lbl}>Sanal bakiye</span>
-                  <span className="t-num t-display" style={{ fontSize: 26 }}>{balance == null ? "—" : `₺${fmtTRY(balance)}`}</span>
+                  <span style={lbl}>Sanal nakit</span>
+                  {ready ? <span className="t-num t-display" style={{ fontSize: 26 }}>₺{fmtTRY(balance ?? 0)}</span> : <Skeleton h={28} w={130} />}
                 </div>
                 <div style={box}>
                   <span style={lbl}>Payların tahmini değeri</span>
-                  <span className="t-num" style={{ fontSize: 20, fontWeight: 650 }}>₺{fmtTRY(totalValue)}</span>
+                  {ready ? <span className="t-num" style={{ fontSize: 20, fontWeight: 650 }}>₺{fmtTRY(totalValue)}</span> : <Skeleton h={22} w={110} />}
                 </div>
                 <div style={box}>
-                  <span style={lbl}>Toplam (başlangıç ₺{fmtTRY(start)})</span>
-                  <span style={{ fontSize: 18 }}>
-                    <Money v={equity - start} sign />
-                  </span>
+                  <span style={lbl}>Toplam sanal varlık</span>
+                  {ready ? (
+                    <span className="t-num" style={{ fontSize: 20, fontWeight: 650 }}>₺{fmtTRY(equity)}</span>
+                  ) : (
+                    <Skeleton h={22} w={110} />
+                  )}
+                  <span style={{ fontSize: 11, color: "var(--t-text-3)" }}>nakit + payların tahmini değeri</span>
+                </div>
+                <div style={box}>
+                  <span style={lbl}>Net değişim</span>
+                  {ready ? (
+                    <span style={{ fontSize: 18 }}>
+                      <Money v={equity - start} sign />
+                    </span>
+                  ) : (
+                    <Skeleton h={20} w={90} />
+                  )}
+                  <span style={{ fontSize: 11, color: "var(--t-text-3)" }}>başlangıç ₺{fmtTRY(start)} ile kıyasla</span>
                 </div>
               </div>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
