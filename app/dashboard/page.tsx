@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
+import { WealthPanel } from "../components/map/WealthPanel";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "../components/AppShell";
 import { PropertyDetail } from "../components/market/PropertyDetail";
@@ -1624,6 +1625,10 @@ function DashboardPageInner() {
           gerçek dokunuşlarda haritaya hiç ulaşmıyordu. Her gerçek alt-öğe kendi pointerEvents:"auto"
           ile tekrar etkileşimli hale getiriliyor. */}
       <section style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+        {/* Canlı varlık paneli (sağ): seçili arsa paneli açıkken gizlenir */}
+        <div style={{ display: selected ? "none" : "contents" }}>
+          <WealthPanel userId={userId} />
+        </div>
         {!panelOpen && (
           <button
             onClick={() => setPanelOpen(true)}
